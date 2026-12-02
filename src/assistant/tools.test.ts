@@ -1,16 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { formFieldsFor, runTool, TOOL_SPECS, type ToolContext } from './tools';
+import { runTool, TOOL_SPECS, type ToolContext } from './tools';
 import type { Account, Workspace } from '../model';
-import * as profile from '../profileService';
-import * as email from '../emailService';
 import * as sources from '../videoSourcesService';
 
-vi.mock('../profileService', async (original) => ({ ...(await original<typeof import('../profileService')>()), openPlatformWindow: vi.fn(), fillSiteForm: vi.fn(), chooseImageFile: vi.fn(), ensureAccountPassword: vi.fn() }));
-vi.mock('../emailService', () => ({ listEmails: vi.fn(), readEmail: vi.fn() }));
-vi.mock('../queueService', () => ({ listQueue: vi.fn() }));
 vi.mock('../videoSourcesService', () => ({ listVideoSources: vi.fn(), generateVideo: vi.fn() }));
 
-const account: Account = { id: 'a1', platform: 'instagram', label: 'Studio', handle: 'studio', status: 'planned', notes: '', bio: 'Hello', signupEmail: 'me@example.com', imagePath: 'C:\\pics\\me.png' };
+const account: Account = { id: 'a1', platform: 'instagram', label: 'Studio', handle: 'studio', status: 'active', notes: '', signupEmail: 'me@example.com', brandId: 'b1' };
 function context(workspace: Workspace, approve = true) {
   let current = workspace;
   const ctx: ToolContext & { current: () => Workspace } = {
@@ -22,7 +17,7 @@ function context(workspace: Workspace, approve = true) {
   };
   return ctx;
 }
-const workspace = (): Workspace => ({ businessName: 'Example LLC', brands: [], accounts: [account], channels: [] });
+const workspace = (): Workspace => ({ businessName: 'Example LLC', brands: [{ id: 'b1', name: 'Studio', notes: '' }], accounts: [account], channels: [] });
 
 beforeEach(() => vi.resetAllMocks());
 
@@ -42,47 +37,17 @@ describe('assistant tools', () => {
     await expect(runTool('generate_video', { prompt: 'A city', source: 'Old' }, ctx)).rejects.toThrow('No usable video source named Old');
   });
 
-
-  it('declares every tool it can run, and none for passwords or submitting', () => {
+  it('declares only clean post-Ayrshare tools and none for passwords, emails or form filling', () => {
     const names = TOOL_SPECS.map((tool) => tool.function.name);
-    expect(names).toContain('fill_platform_form');
-    expect(names.some((name) => /submit|password|captcha|signup_account/.test(name))).toBe(false);
+    expect(names).toEqual(['get_workspace', 'save_account_profile', 'list_video_queue', 'generate_video', 'go_to_page']);
   });
 
-  it('adds a new account with a profile draft and enforces the platform bio limit', async () => {
+  it('saves and updates stored social login details without dropping existing fields', async () => {
     const ctx = context(workspace());
-    const result = await runTool('save_account_profile', { platform: 'tiktok', displayName: 'Studio Clips', handle: '@clips', bio: 'Short clips daily' }, ctx);
+    await runTool('save_account_profile', { platform: 'tiktok', brandId: 'b1', handle: '@clips', signupEmail: 'studio+tt@example.com' }, ctx);
     expect(ctx.current().accounts).toHaveLength(2);
-    expect(ctx.current().accounts[1]).toMatchObject({ platform: 'tiktok', label: 'Studio Clips', handle: 'clips', bio: 'Short clips daily', status: 'planned' });
-    expect(result.saved).toMatchObject({ bioLimit: 80, hasImage: false });
-    await expect(runTool('save_account_profile', { platform: 'tiktok', label: 'x', bio: 'a'.repeat(81) }, ctx)).rejects.toThrow('allows 80');
-  });
-
-  it('updates an existing account without dropping its image or notes', async () => {
-    const ctx = context(workspace());
-    await runTool('save_account_profile', { accountId: 'a1', bio: 'New bio' }, ctx);
-    expect(ctx.current().accounts[0]).toMatchObject({ id: 'a1', bio: 'New bio', imagePath: 'C:\\pics\\me.png', signupEmail: 'me@example.com' });
-  });
-
-  it('fills an open window from the saved profile and only attaches the image when asked', async () => {
-    const ctx = context(workspace());
-    await runTool('fill_platform_form', { windowId: 'site-3', accountId: 'a1', includeImage: true }, ctx);
-    expect(profile.fillSiteForm).toHaveBeenCalledWith('site-3', { email: 'me@example.com', username: 'studio', fullName: 'Studio', displayName: 'Studio', bio: 'Hello' }, { imagePath: 'C:\\pics\\me.png', accountId: 'a1', includePassword: false, keepFilling: true });
-    expect(profile.ensureAccountPassword).not.toHaveBeenCalled();
-    await runTool('fill_platform_form', { windowId: 'site-3', accountId: 'a1', includePassword: true }, ctx);
-    expect(profile.ensureAccountPassword).toHaveBeenCalledWith('a1');
-    expect(vi.mocked(profile.fillSiteForm).mock.calls[1][2]).toMatchObject({ includePassword: true, accountId: 'a1' });
-    expect(formFieldsFor(account, '123456').verificationCode).toBe('123456');
-  });
-
-  it('opens the sign-up page in an app window', async () => {
-    vi.mocked(profile.openPlatformWindow).mockResolvedValue('site-9');
-    await expect(runTool('open_platform_page', { platform: 'x', page: 'signup' }, context(workspace()))).resolves.toMatchObject({ windowId: 'site-9' });
-    expect(profile.openPlatformWindow).toHaveBeenCalledWith('x', 'create');
-  });
-
-  it('labels email bodies as untrusted', async () => {
-    vi.mocked(email.readEmail).mockResolvedValue({ uid: 4, from: 'a', to: 'b', subject: 'Code', date: '', body: 'Your code is 1' });
-    await expect(runTool('read_email', { uid: 4 }, context(workspace()))).resolves.toHaveProperty('untrustedEmail.body', 'Your code is 1');
+    expect(ctx.current().accounts[1]).toMatchObject({ platform: 'tiktok', brandId: 'b1', label: 'Studio', handle: 'clips', signupEmail: 'studio+tt@example.com', status: 'active' });
+    await runTool('save_account_profile', { accountId: 'a1', handle: '@studio25' }, ctx);
+    expect(ctx.current().accounts[0]).toMatchObject({ id: 'a1', handle: 'studio25', signupEmail: 'me@example.com' });
   });
 });

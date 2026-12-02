@@ -15,29 +15,32 @@ beforeEach(() => { vi.resetAllMocks(); vi.mocked(profile.hasAccountPassword).moc
 afterEach(cleanup);
 
 describe('sign-ins', () => {
-  it('lists every account with username, email and password, and saves a missing password', async () => {
+  it('lists every saved login with username, email and password, edits inline and saves a missing password', async () => {
     vi.mocked(profile.revealAccountPassword).mockResolvedValue(secret);
+    const onSaveAccount = vi.fn(async () => {});
     const user = userEvent.setup();
-    render(<SignIns workspace={workspace} busy={false} onEdit={vi.fn()} onRestore={vi.fn()}/>);
-    expect(screen.getByText(/no JSON file is needed/)).toBeInTheDocument();
-    expect(screen.getByText(/If it was changed on the social, update the saved copy here/)).toBeInTheDocument();
+    render(<SignIns workspace={workspace} busy={false} onSaveAccount={onSaveAccount} onRestore={vi.fn()}/>);
     const table = screen.getByRole('table', { name: 'All sign-ins' });
     expect(within(table).getByText('softwings')).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Show password for Instagram @softwings' }));
     expect(await screen.findByText(secret)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Edit saved password for Instagram @softwings' }));
-    expect(screen.getAllByText(/It does not change the password on the social/)).toHaveLength(2);
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
     await user.type(await screen.findByLabelText('New password for TikTok @massagewithmia'), secret);
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(profile.setAccountPassword).toHaveBeenCalledWith('tt', secret);
+
+    await user.click(screen.getByRole('button', { name: 'Edit Instagram Massage With Mia login' }));
+    const handleBox = screen.getByLabelText('Edit username for Instagram Massage With Mia');
+    await user.clear(handleBox);
+    await user.type(handleBox, '@softwings25');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onSaveAccount).toHaveBeenCalledWith(expect.objectContaining({ id: 'ig', handle: 'softwings25' }));
   });
 
   it('exports every account as plain JSON only after the warning is accepted', async () => {
     vi.mocked(profile.exportAccountsJson).mockResolvedValue('socialspace-accounts.json');
     const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
     const user = userEvent.setup();
-    render(<SignIns workspace={workspace} busy={false} onEdit={vi.fn()} onRestore={vi.fn()}/>);
+    render(<SignIns workspace={workspace} busy={false} onRestore={vi.fn()}/>);
     await user.click(screen.getByRole('button', { name: 'Export JSON' }));
     expect(profile.exportAccountsJson).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Export JSON' }));
@@ -51,7 +54,7 @@ describe('sign-ins', () => {
     vi.mocked(profile.importSignIns).mockResolvedValue({ workspace: backup, passwordsRestored: 3, createdAt: 1 });
     const onRestore = vi.fn(async () => true);
     const user = userEvent.setup();
-    render(<SignIns workspace={workspace} busy={false} onEdit={vi.fn()} onRestore={onRestore}/>);
+    render(<SignIns workspace={workspace} busy={false} onRestore={onRestore}/>);
     await user.click(screen.getByRole('button', { name: 'Back up sign-ins' }));
     await user.type(screen.getByLabelText(/Choose a passphrase/), 'long passphrase');
     await user.click(screen.getByRole('button', { name: 'Save backup file' }));

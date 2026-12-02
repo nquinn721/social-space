@@ -345,24 +345,6 @@
           "markdownDescription": "Enables the claim_review_post command without any pre-configured scope."
         },
         {
-          "description": "Enables the close_embedded_page command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-close-embedded-page",
-          "markdownDescription": "Enables the close_embedded_page command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the connect_email command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-connect-email",
-          "markdownDescription": "Enables the connect_email command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the connect_gmail_session command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-connect-gmail-session",
-          "markdownDescription": "Enables the connect_gmail_session command without any pre-configured scope."
-        },
-        {
           "description": "Enables the connect_review command without any pre-configured scope.",
           "type": "string",
           "const": "allow-connect-review",
@@ -375,28 +357,10 @@
           "markdownDescription": "Enables the delete_account_password command without any pre-configured scope."
         },
         {
-          "description": "Enables the disconnect_email command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-disconnect-email",
-          "markdownDescription": "Enables the disconnect_email command without any pre-configured scope."
-        },
-        {
           "description": "Enables the disconnect_review command without any pre-configured scope.",
           "type": "string",
           "const": "allow-disconnect-review",
           "markdownDescription": "Enables the disconnect_review command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the email_connection command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-email-connection",
-          "markdownDescription": "Enables the email_connection command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the embed_platform_page command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-embed-platform-page",
-          "markdownDescription": "Enables the embed_platform_page command without any pre-configured scope."
         },
         {
           "description": "Enables the ensure_account_password command without any pre-configured scope.",
@@ -427,12 +391,6 @@
           "type": "string",
           "const": "allow-export-sign-ins",
           "markdownDescription": "Enables the export_sign_ins command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the fill_site_form command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-fill-site-form",
-          "markdownDescription": "Enables the fill_site_form command without any pre-configured scope."
         },
         {
           "description": "Enables the generate_grok_images command without any pre-configured scope.",
@@ -495,12 +453,6 @@
           "markdownDescription": "Enables the install_prepared_update command without any pre-configured scope."
         },
         {
-          "description": "Enables the list_emails command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-list-emails",
-          "markdownDescription": "Enables the list_emails command without any pre-configured scope."
-        },
-        {
           "description": "Enables the list_review_posts command without any pre-configured scope.",
           "type": "string",
           "const": "allow-list-review-posts",
@@ -531,46 +483,10 @@
           "markdownDescription": "Enables the load_workspace command without any pre-configured scope."
         },
         {
-          "description": "Enables the open_gmail_message command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-open-gmail-message",
-          "markdownDescription": "Enables the open_gmail_message command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the open_gmail_sign_in command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-open-gmail-sign-in",
-          "markdownDescription": "Enables the open_gmail_sign_in command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the open_gmail_signup command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-open-gmail-signup",
-          "markdownDescription": "Enables the open_gmail_signup command without any pre-configured scope."
-        },
-        {
           "description": "Enables the open_kling command without any pre-configured scope.",
           "type": "string",
           "const": "allow-open-kling",
           "markdownDescription": "Enables the open_kling command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the open_password_reset command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-open-password-reset",
-          "markdownDescription": "Enables the open_password_reset command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the open_platform_action command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-open-platform-action",
-          "markdownDescription": "Enables the open_platform_action command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the open_profile_editor command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-open-profile-editor",
-          "markdownDescription": "Enables the open_profile_editor command without any pre-configured scope."
         },
         {
           "description": "Enables the open_profile_page command without any pre-configured scope.",
@@ -625,12 +541,6 @@
           "type": "string",
           "const": "allow-publish-review-catalog",
           "markdownDescription": "Enables the publish_review_catalog command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the read_email command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-read-email",
-          "markdownDescription": "Enables the read_email command without any pre-configured scope."
         },
         {
           "description": "Enables the record_review_result command without any pre-configured scope.",
@@ -705,12 +615,6 @@
           "markdownDescription": "Enables the save_generated_video command without any pre-configured scope."
         },
         {
-          "description": "Enables the save_reset_password command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-save-reset-password",
-          "markdownDescription": "Enables the save_reset_password command without any pre-configured scope."
-        },
-        {
           "description": "Enables the save_workspace command without any pre-configured scope.",
           "type": "string",
           "const": "allow-save-workspace",
@@ -727,18 +631,6 @@
           "type": "string",
           "const": "allow-set-active-video-source",
           "markdownDescription": "Enables the set_active_video_source command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the set_embedded_bounds command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-set-embedded-bounds",
-          "markdownDescription": "Enables the set_embedded_bounds command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the site_username command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-site-username",
-          "markdownDescription": "Enables the site_username command without any pre-configured scope."
         },
         {
           "description": "Enables the submit_for_review command without any pre-configured scope.",
@@ -963,24 +855,6 @@
           "markdownDescription": "Denies the claim_review_post command without any pre-configured scope."
         },
         {
-          "description": "Denies the close_embedded_page command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-close-embedded-page",
-          "markdownDescription": "Denies the close_embedded_page command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the connect_email command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-connect-email",
-          "markdownDescription": "Denies the connect_email command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the connect_gmail_session command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-connect-gmail-session",
-          "markdownDescription": "Denies the connect_gmail_session command without any pre-configured scope."
-        },
-        {
           "description": "Denies the connect_review command without any pre-configured scope.",
           "type": "string",
           "const": "deny-connect-review",
@@ -993,28 +867,10 @@
           "markdownDescription": "Denies the delete_account_password command without any pre-configured scope."
         },
         {
-          "description": "Denies the disconnect_email command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-disconnect-email",
-          "markdownDescription": "Denies the disconnect_email command without any pre-configured scope."
-        },
-        {
           "description": "Denies the disconnect_review command without any pre-configured scope.",
           "type": "string",
           "const": "deny-disconnect-review",
           "markdownDescription": "Denies the disconnect_review command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the email_connection command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-email-connection",
-          "markdownDescription": "Denies the email_connection command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the embed_platform_page command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-embed-platform-page",
-          "markdownDescription": "Denies the embed_platform_page command without any pre-configured scope."
         },
         {
           "description": "Denies the ensure_account_password command without any pre-configured scope.",
@@ -1045,12 +901,6 @@
           "type": "string",
           "const": "deny-export-sign-ins",
           "markdownDescription": "Denies the export_sign_ins command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the fill_site_form command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-fill-site-form",
-          "markdownDescription": "Denies the fill_site_form command without any pre-configured scope."
         },
         {
           "description": "Denies the generate_grok_images command without any pre-configured scope.",
@@ -1113,12 +963,6 @@
           "markdownDescription": "Denies the install_prepared_update command without any pre-configured scope."
         },
         {
-          "description": "Denies the list_emails command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-list-emails",
-          "markdownDescription": "Denies the list_emails command without any pre-configured scope."
-        },
-        {
           "description": "Denies the list_review_posts command without any pre-configured scope.",
           "type": "string",
           "const": "deny-list-review-posts",
@@ -1149,46 +993,10 @@
           "markdownDescription": "Denies the load_workspace command without any pre-configured scope."
         },
         {
-          "description": "Denies the open_gmail_message command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-open-gmail-message",
-          "markdownDescription": "Denies the open_gmail_message command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the open_gmail_sign_in command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-open-gmail-sign-in",
-          "markdownDescription": "Denies the open_gmail_sign_in command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the open_gmail_signup command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-open-gmail-signup",
-          "markdownDescription": "Denies the open_gmail_signup command without any pre-configured scope."
-        },
-        {
           "description": "Denies the open_kling command without any pre-configured scope.",
           "type": "string",
           "const": "deny-open-kling",
           "markdownDescription": "Denies the open_kling command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the open_password_reset command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-open-password-reset",
-          "markdownDescription": "Denies the open_password_reset command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the open_platform_action command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-open-platform-action",
-          "markdownDescription": "Denies the open_platform_action command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the open_profile_editor command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-open-profile-editor",
-          "markdownDescription": "Denies the open_profile_editor command without any pre-configured scope."
         },
         {
           "description": "Denies the open_profile_page command without any pre-configured scope.",
@@ -1243,12 +1051,6 @@
           "type": "string",
           "const": "deny-publish-review-catalog",
           "markdownDescription": "Denies the publish_review_catalog command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the read_email command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-read-email",
-          "markdownDescription": "Denies the read_email command without any pre-configured scope."
         },
         {
           "description": "Denies the record_review_result command without any pre-configured scope.",
@@ -1323,12 +1125,6 @@
           "markdownDescription": "Denies the save_generated_video command without any pre-configured scope."
         },
         {
-          "description": "Denies the save_reset_password command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-save-reset-password",
-          "markdownDescription": "Denies the save_reset_password command without any pre-configured scope."
-        },
-        {
           "description": "Denies the save_workspace command without any pre-configured scope.",
           "type": "string",
           "const": "deny-save-workspace",
@@ -1345,18 +1141,6 @@
           "type": "string",
           "const": "deny-set-active-video-source",
           "markdownDescription": "Denies the set_active_video_source command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the set_embedded_bounds command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-set-embedded-bounds",
-          "markdownDescription": "Denies the set_embedded_bounds command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the site_username command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-site-username",
-          "markdownDescription": "Denies the site_username command without any pre-configured scope."
         },
         {
           "description": "Denies the submit_for_review command without any pre-configured scope.",

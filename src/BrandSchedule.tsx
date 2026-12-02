@@ -32,7 +32,7 @@ type LaneActions = { onCancel: (videoId: string, platform: Platform) => void; on
 
 /** One brand's socials: what is scheduled when, what failed, and what still waits. */
 export function BrandQueue({ brand, lanes, workspace, now, onOpenBrand, inBrand, ...actions }: { brand: Brand; lanes: QueueLane[]; workspace: Workspace; now: number; onOpenBrand: (brandId: string, tab?: 'content' | 'accounts') => void; /** On the brand's own page: no title or Open button. */ inBrand?: boolean } & LaneActions) {
-  const unready = notReady(workspace, brand.id);
+  const unready = notReady(workspace, brand.id, lanes.map((lane) => lane.platform));
   const making = unready.filter((video) => video.generation).length;
   const fixing = unready.length - making;
   return <section className="card queue-brand" aria-label={`${brand.name} queue`}>
@@ -40,7 +40,7 @@ export function BrandQueue({ brand, lanes, workspace, now, onOpenBrand, inBrand,
       <div><h2>{inBrand ? 'Each social' : brand.name}</h2>{unready.length > 0 && <p>{[making && `${making} being made`, fixing && `${fixing} need${fixing === 1 ? 's' : ''} a file or post details first`].filter(Boolean).join(' · ')}</p>}</div>
       {!inBrand && <button type="button" className="ghost-button small-button" onClick={() => onOpenBrand(brand.id)}>Open videos</button>}
     </div>
-    {lanes.length === 0 ? <p className="library-hint">{brand.name} has no social profiles yet.</p> : <ul className="queue-lanes">
+    {lanes.length === 0 ? <p className="library-hint">No socials linked on Ayrshare yet. Link them on the Socials tab.</p> : <ul className="queue-lanes">
       {lanes.map((lane) => <Lane key={lane.platform} lane={lane} workspace={workspace} now={now} onFix={() => onOpenBrand(brand.id, 'accounts')} {...actions}/>)}
     </ul>}
   </section>;

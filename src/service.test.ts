@@ -1,22 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke, isTauri } from '@tauri-apps/api/core';
-import { openKling, openPlatformAction } from './service';
+import { openProfilePage } from './profileService';
+import { openKling } from './service';
 import { openProviderKeys, openProviderSite, openVideo } from './videoSourcesService';
-import type { Platform, PlatformAction } from './model';
+import type { Platform } from './model';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), isTauri: vi.fn() }));
 beforeEach(() => { vi.resetAllMocks(); vi.mocked(isTauri).mockReturnValue(false); });
 afterEach(() => vi.restoreAllMocks());
 
 describe('desktop-only external actions', () => {
-  const platforms: Platform[] = ['x', 'instagram', 'tiktok', 'youtube'];
-  const actions: PlatformAction[] = ['create', 'manage', 'post', 'developer'];
-  it('rejects every platform action in the browser without opening a window', async () => {
+  const platforms: Platform[] = ['x', 'instagram', 'tiktok', 'youtube', 'facebook'];
+  it('rejects opening profile pages in the browser without opening a window', async () => {
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     for (const platform of platforms) {
-      for (const action of actions) {
-        await expect(openPlatformAction(platform, action)).rejects.toThrow('Open the desktop app to view this platform.');
-      }
+      await expect(openProfilePage(platform, 'softwings25')).rejects.toThrow('Open the desktop app to use this.');
     }
     expect(open).not.toHaveBeenCalled();
     expect(invoke).not.toHaveBeenCalled();
@@ -32,12 +30,12 @@ describe('desktop-only external actions', () => {
   });
   it('dispatches desktop actions through the Rust commands', async () => {
     vi.mocked(isTauri).mockReturnValue(true);
-    await openPlatformAction('youtube', 'post');
+    await openProfilePage('youtube', 'softwings25');
     await openKling();
     await openProviderKeys('kling');
     await openVideo('source-1', 'task-1');
     await openProviderSite('grok');
-    expect(invoke).toHaveBeenNthCalledWith(1, 'open_platform_action', { platform: 'youtube', action: 'post' });
+    expect(invoke).toHaveBeenNthCalledWith(1, 'open_profile_page', { platform: 'youtube', handle: 'softwings25' });
     expect(invoke).toHaveBeenNthCalledWith(2, 'open_kling');
     expect(invoke).toHaveBeenNthCalledWith(3, 'open_video_provider_keys', { provider: 'kling' });
     expect(invoke).toHaveBeenNthCalledWith(4, 'open_video', { sourceId: 'source-1', taskId: 'task-1' });

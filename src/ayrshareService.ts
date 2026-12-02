@@ -14,25 +14,25 @@ export const AYRSHARE_SITE = 'https://app.ayrshare.com';
 
 /** connected: an API key is saved. working: Ayrshare accepted it just now (null when it couldn't be asked). */
 export type AyrshareStatus = { connected: boolean; working: boolean | null; xKeys: boolean; account: string | null; detail: string | null };
-export type LinkedSocial = { platform: Platform; name: string; refresh: boolean };
-/** hasProfile: this PC has the brand's profile key. linked: the socials linked on that profile. */
-export type BrandSocials = { hasProfile: boolean; linked: LinkedSocial[] };
 export type BrandProfile = { refId: string; title: string };
+/** One social linked on the brand's Ayrshare profile. refresh: Ayrshare says it needs linking again. */
+export type LinkedSocial = { platform: Platform; name: string; refresh: boolean };
+export type BrandSocials = { hasProfile: boolean; linked: LinkedSocial[] };
 export type UploadedMedia = { url: string; keepDays: number };
-export type LinkLogin = { platform: Platform; accountId: string; handle: string; email: string };
-
+export type PostId = { platform?: string; status?: string; postUrl?: string; id?: string };
+export type PostError = { platform?: string; message?: string; code?: number };
 /** One post as Ayrshare's history has it. scheduleDate is an ISO date, or a timestamp object on older posts. */
 export type HistoryPost = {
-  id: string; status: string; platforms?: string[]; type?: string; post?: string;
-  postIds?: { platform?: string; status?: string; id?: string; postUrl?: string }[];
-  errors?: { message?: string; platform?: string }[];
+  id: string; status: string; platforms?: string[]; type?: string; post?: string; postIds?: PostId[]; errors?: PostError[];
   scheduleDate?: string | { _seconds?: number; seconds?: number }; created?: string;
 };
 /** What /post answers. With a profile key the result can sit in posts[0]. */
 export type PostResponse = HistoryPost & { posts?: HistoryPost[] };
 
+const OFFLINE: AyrshareStatus = { connected: false, working: null, xKeys: false, account: null, detail: null };
+
 export async function ayrshareStatus(): Promise<AyrshareStatus> {
-  if (!isTauri()) return { connected: false, working: null, xKeys: false, account: null, detail: null };
+  if (!isTauri()) return OFFLINE;
   return invoke('ayrshare_status');
 }
 export async function saveAyrshareKey(apiKey: string): Promise<AyrshareStatus> { desktopOnly(); return invoke('ayrshare_save_key', { apiKey }); }
@@ -47,22 +47,22 @@ export async function brandSocials(brandId: string): Promise<BrandSocials> {
   if (!isTauri()) return { hasProfile: false, linked: [] };
   return invoke('ayrshare_brand_socials', { brandId });
 }
-export async function openLinking(brandId: string, brandName: string, logins: LinkLogin[]): Promise<void> {
-  desktopOnly(); return invoke('ayrshare_open_linking', { brandId, brandName, logins });
+export async function openLinking(brandId: string, brandName: string): Promise<void> {
+  desktopOnly(); return invoke('ayrshare_open_linking', { brandId, brandName });
 }
 
 export async function uploadVideo(path: string): Promise<UploadedMedia> { desktopOnly(); return invoke('ayrshare_upload_video', { path }); }
 export async function sendPost(brandId: string, body: Record<string, unknown>): Promise<PostResponse> { desktopOnly(); return invoke('ayrshare_post', { brandId, body }); }
 export async function postHistory(brandId: string): Promise<HistoryPost[]> {
-  desktopOnly();
+  if (!isTauri()) return [];
   const answer = await invoke<{ history?: HistoryPost[] }>('ayrshare_history', { brandId });
-  return Array.isArray(answer?.history) ? answer.history : [];
+  return answer.history ?? [];
 }
 export async function deletePost(brandId: string, id: string): Promise<void> { desktopOnly(); return invoke('ayrshare_delete_post', { brandId, id }); }
 /** Opens a live post (its link from Ayrshare) in the default browser. */
 export async function openPostLink(url: string): Promise<void> { desktopOnly(); return invoke('ayrshare_open_post', { url }); }
 
-// ---------- results, comments and usage ----------
+/** Monthly post count, quota and profile count from Ayrshare (Settings). */
 export type AyrshareUsage = { posts: number; quota: number | null; profiles: number | null };
 export async function postAnalytics(brandId: string, id: string): Promise<Record<string, unknown>> { desktopOnly(); return invoke('ayrshare_post_analytics', { brandId, id }); }
 export async function socialAnalytics(brandId: string, platforms: Platform[]): Promise<Record<string, unknown>> { desktopOnly(); return invoke('ayrshare_social_analytics', { brandId, platforms }); }

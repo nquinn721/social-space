@@ -6,18 +6,12 @@ mod account_passwords;
 mod ayrshare;
 mod backup;
 mod brand_images;
-mod browser_sessions;
-mod autofill;
 mod browser;
-mod email;
-mod embedded;
-mod gmail_session;
 mod hub;
 mod grok;
 mod grok_ai;
 mod kling;
 mod posting;
-mod sign_in_state;
 mod review;
 mod team_sync;
 mod updater;
@@ -374,56 +368,6 @@ fn save_workspace(
     Ok(workspace)
 }
 
-// URLs are selected entirely in Rust, so the webview cannot open arbitrary destinations.
-const META_DEVELOPERS_HOME: &str = "https://developers.facebook.com/";
-
-fn platform_url(platform: Platform, action: &str) -> Option<&'static str> {
-    match (platform, action) {
-        (Platform::X, "create") => Some("https://x.com/i/flow/signup"),
-        (Platform::X, "manage") => Some("https://x.com/settings/account"),
-        (Platform::X, "post") => Some("https://x.com/compose/post"),
-        (Platform::X, "developer") => Some("https://developer.x.com/"),
-        (Platform::Instagram, "create") => Some("https://www.instagram.com/accounts/emailsignup/"),
-        (Platform::Instagram, "manage") => Some("https://www.instagram.com/accounts/edit/"),
-        (Platform::Instagram, "post") => Some("https://www.instagram.com/"),
-        // Instagram moved name and username editing to Accounts Center.
-        (Platform::Instagram, "identity") => Some("https://accountscenter.instagram.com/profiles/"),
-        // A brand added to an existing login: the website cannot make a second profile, so the wizard shows
-        // the phone-app steps and Accounts Center, where the new profile appears.
-        (Platform::Instagram, "addProfile") => Some("https://accountscenter.instagram.com/profiles/"),
-        // The app list (/apps/) shows "link broken" until you are signed in, so start at the home page.
-        (Platform::Instagram, "developer") => Some(META_DEVELOPERS_HOME),
-        // Straight to the email sign-up form, past the "Use phone or email / Facebook / Google" chooser.
-        (Platform::Tiktok, "create") => Some("https://www.tiktok.com/signup/phone-or-email/email"),
-        (Platform::Tiktok, "manage") => Some("https://www.tiktok.com/setting"),
-        (Platform::Tiktok, "post") => Some("https://www.tiktok.com/upload"),
-        (Platform::Tiktok, "developer") => Some("https://developers.tiktok.com/"),
-        (Platform::Youtube, "create") => Some("https://www.youtube.com/create_channel"),
-        // Plain create_channel shows the existing channel when the Google account has one; this asks for another.
-        (Platform::Youtube, "addProfile") => Some("https://www.youtube.com/create_channel?action_create_new_channel_redirect=true"),
-        (Platform::Youtube, "manage") => Some("https://studio.youtube.com/"),
-        (Platform::Youtube, "post") => Some("https://www.youtube.com/upload"),
-        (Platform::Youtube, "developer") => Some("https://developers.google.com/youtube/v3"),
-        // Each brand has its own standalone Facebook account (its own email and password), not a Page
-        // under the main account or a business portfolio.
-        (Platform::Facebook, "create") => Some("https://www.facebook.com/r.php"),
-        (Platform::Facebook, "manage") => Some("https://www.facebook.com/settings/"),
-        (Platform::Facebook, "post") => Some("https://www.facebook.com/"),
-        (Platform::Facebook, "developer") => Some(META_DEVELOPERS_HOME),
-        _ => None,
-    }
-}
-
-#[tauri::command]
-async fn open_platform_action(
-    app: tauri::AppHandle,
-    platform: Platform,
-    action: String,
-) -> Result<String, String> {
-    let url = platform_url(platform, &action).ok_or("Unknown platform action.")?;
-    browser::open_remote_window(&app, url, false)
-}
-
 #[tauri::command]
 async fn open_kling(app: tauri::AppHandle) -> Result<(), String> {
     browser::open_remote(&app, "https://klingai.com/", false)
@@ -455,7 +399,6 @@ pub fn run() {
             team_sync::team_sync_push,
             review::claim_review_post,
             review::export_review_key,
-            open_platform_action,
             open_kling,
             video_sources::list_video_sources,
             video_sources::set_active_video_source,
@@ -500,26 +443,9 @@ pub fn run() {
             brand_images::save_brand_image,
             brand_images::brand_image_path,
             brand_images::reveal_brand_image,
-            email::email_connection,
-            email::connect_email,
-            email::disconnect_email,
-            email::list_emails,
-            email::read_email,
-            gmail_session::open_gmail_sign_in,
-            gmail_session::open_gmail_signup,
-            gmail_session::connect_gmail_session,
-            gmail_session::open_gmail_message,
-            embedded::embed_platform_page,
-            embedded::set_embedded_bounds,
-            embedded::close_embedded_page,
-            autofill::fill_site_form,
-            autofill::site_username,
+            brand_images::choose_image_file,
+            brand_images::load_image_preview,
             posting::open_profile_page,
-            posting::open_profile_editor,
-            posting::open_password_reset,
-            posting::save_reset_password,
-            autofill::choose_image_file,
-            autofill::load_image_preview,
             account_passwords::ensure_account_password,
             account_passwords::has_account_password,
             account_passwords::set_account_password,
@@ -568,14 +494,6 @@ mod tests {
         assert_eq!(saved["videos"][0]["prompt"], "a rabbit");
         assert_eq!(saved["videos"][0]["links"]["instagram"], "https://www.instagram.com/reel/x/");
         assert_eq!(saved["categories"][0]["defaults"]["hashtags"][0], "#bunny");
-    }
-
-    #[test]
-    fn meta_developer_link_opens_a_page_that_works_signed_out() {
-        // /apps/ answers "link may be broken" until you sign in, so the button must open the home page.
-        let url = platform_url(Platform::Instagram, "developer").unwrap();
-        assert_eq!(url, "https://developers.facebook.com/");
-        assert_eq!(platform_url(Platform::Instagram, "identity"), Some("https://accountscenter.instagram.com/profiles/"));
     }
 
     fn account(id: &str) -> Account {
@@ -765,26 +683,7 @@ mod tests {
     }
 
     #[test]
-    fn platform_actions_never_accept_an_arbitrary_url() {
-        assert_eq!(
-            platform_url(Platform::Tiktok, "post"),
-            Some("https://www.tiktok.com/upload")
-        );
-        assert_eq!(
-            platform_url(Platform::Tiktok, "create"),
-            Some("https://www.tiktok.com/signup/phone-or-email/email")
-        );
-        assert_eq!(platform_url(Platform::X, "https://example.com"), None);
-        assert_eq!(platform_url(Platform::Youtube, "unknown"), None);
-        assert!(platform_url(Platform::Youtube, "addProfile").unwrap().contains("action_create_new_channel_redirect=true"));
-        assert!(platform_url(Platform::Instagram, "addProfile").unwrap().starts_with("https://accountscenter.instagram.com/"));
-    }
-
-    #[test]
-    fn facebook_profiles_load_and_sign_up_as_standalone_accounts() {
-        // A brand's Facebook is its own standalone account, signed up like any other.
-        assert_eq!(platform_url(Platform::Facebook, "create"), Some("https://www.facebook.com/r.php"));
-        assert_eq!(platform_url(Platform::Facebook, "addProfile"), None);
+    fn facebook_profiles_load_from_workspace() {
         let workspace: Workspace = serde_json::from_str(r#"{"businessName":"","accounts":[{"id":"f","platform":"facebook","label":"Mia","handle":"","status":"planned","notes":""}]}"#).unwrap();
         assert_eq!(workspace.accounts[0].platform, Platform::Facebook);
     }
@@ -854,9 +753,8 @@ mod tests {
     fn window_opening_commands_are_async() {
         let sources = [
             include_str!("lib.rs"),
-            include_str!("gmail_session.rs"),
-            include_str!("embedded.rs"),
-            include_str!("autofill.rs"),
+            include_str!("posting.rs"),
+            include_str!("ayrshare.rs"),
         ];
         let opens = ["open_remote", "make_window", "WebviewWindowBuilder"];
         for source in sources {

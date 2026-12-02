@@ -9,7 +9,6 @@ import { applyHistory, hasOpenPosts, mediaUsable, postBody, readPostResponse, wi
 import { brandStatuses, type StatusInputs } from './brandStatus';
 import { planSchedule, postingSettings } from './postQueue';
 import { isLocalVideo } from './videoFileService';
-import { brandLogin } from './brandWindowService';
 import { errorText } from './ui';
 
 /** Changes the latest workspace and saves it; returns what was saved. */
@@ -140,11 +139,7 @@ export function AyrshareProvider({ workspace, loaded, update, notify, children }
   }
   const watching = useRef<Record<string, number>>({});
   async function link(brand: Brand) {
-    const logins = latest.current.accounts.filter((account) => account.brandId === brand.id && account.status === 'active').flatMap((account) => {
-      const login = brandLogin(account);
-      return login.accountId ? [{ platform: account.platform, accountId: login.accountId, handle: account.handle, email: login.email }] : [];
-    });
-    await openLinking(brand.id, brand.name, logins);
+    await openLinking(brand.id, brand.name);
     // Watch for the new links while the window is likely open.
     window.clearInterval(watching.current[brand.id]);
     const started = Date.now();

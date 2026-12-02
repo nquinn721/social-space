@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { AlertCircle, CalendarClock, ChevronDown, ExternalLink, Film, FolderOpen, Loader2, Pencil, Play, Plus, RotateCcw, RotateCw, Send, Sparkles, Trash2, Type, X } from 'lucide-react';
-import { getPlatform, PLATFORMS, type Platform, type PlatformAction, type PostDetails, type TextEdit, type Video, type VideoCategory, type Workspace } from './model';
+import { getPlatform, PLATFORMS, type Platform, type PostDetails, type TextEdit, type Video, type VideoCategory, type Workspace } from './model';
 import { BrandMark, errorText, PageHeader } from './ui';
 import { ASPECT_RATIOS, PROVIDERS } from './videoProviders';
 import { DESKTOP_ONLY, listVideoSources, type SourcesState } from './videoSourcesService';
@@ -12,7 +12,7 @@ import { cachedPostSuggestion, suggestPost, type PostSuggestion } from './assist
 import { GhostInput, GhostTextarea } from './GhostText';
 import { useConfirm } from './ConfirmDialog';
 import PartnerReviewControls from './PartnerReviewControls';
-import { progressLabel, useBrandStatuses, videoProgress, type SocialStatus, type Tone } from './brandStatus';
+import { linkedStatuses, progressLabel, useBrandStatuses, videoProgress, type SocialStatus, type Tone } from './brandStatus';
 import { earlierPartMissing, videoPartLabel, waitingOnEarlierPart } from './series';
 import { postingSettings, whenLabel } from './postQueue';
 import { useAyrshare } from './useAyrshare';
@@ -28,14 +28,13 @@ type Props = {
   loaded: boolean;
   busy: boolean;
   onSave: (next: Workspace, message: string) => Promise<boolean | undefined>;
-  onOpen: (platform: Platform, action: PlatformAction) => void;
   onManageSources?: () => void;
   /** Shows only this brand's content, inside its brand page (no page header or brand switcher). */
   brandId?: string;
-  /** Opens the pre-filled sign-up for the brand's profile on a social it isn't live on yet. */
-  onCreateProfile?: (platform: Platform) => void;
-  /** Goes to the brand's Accounts, where posting is set up and socials are linked. */
+  /** Goes to the brand's Socials tab, where posting is set up and socials are linked. */
   onShowAccounts?: () => void;
+  /** Goes to Settings → Ayrshare (e.g. to connect Ayrshare or add X keys). */
+  onOpenSettings?: () => void;
 };
 type Panel = 'make' | 'add' | null;
 const ORDER = PLATFORMS.map((platform) => platform.id);
@@ -48,8 +47,9 @@ function omit<T>(record: Partial<Record<Platform, T>> | undefined, platform: Pla
   return next;
 }
 
-/** The socials a brand posts to: every social it has a profile on, in platform order. */
-export function brandSocials(workspace: Workspace, brandId: string): Platform[] {
+/** The socials a brand posts to: every linked social on Ayrshare (or saved accounts when offline), in platform order. */
+export function brandSocials(workspace: Workspace, brandId: string, statuses?: SocialStatus[]): Platform[] {
+  if (statuses) return linkedStatuses(statuses).map((status) => status.platform);
   return ORDER.filter((platform) => workspace.accounts.some((account) => account.brandId === brandId && account.platform === platform));
 }
 /** How far a category is: videos, and how many are up on every social of the brand. */
@@ -75,7 +75,7 @@ export function categoryLine(videos: Video[], socials: Platform[]) {
  * A brand's videos, grouped into categories, moving from Making to Review to Ready to Posted.
  * Videos can be added from a file or made with an AI video source; each has its own post details.
  */
-export default function VideoLibrary({ workspace, loaded, busy, onSave, onOpen, onManageSources, brandId: fixedBrand, onCreateProfile, onShowAccounts }: Props) {
+export default function VideoLibrary({ workspace, loaded, busy, onSave, onManageSources, brandId: fixedBrand, onShowAccounts, onOpenSettings }: Props) {
   const brands = workspace.brands;
   const categories = workspace.categories ?? [];
   const videos = workspace.videos ?? [];
@@ -92,12 +92,12 @@ export default function VideoLibrary({ workspace, loaded, busy, onSave, onOpen, 
   const latestWorkspace = useRef(workspace);
   latestWorkspace.current = workspace;
   const generations = useVideoGenerations(workspace, onSave);
-  const socials = brand ? brandSocials(workspace, brand.id) : [];
   const statuses = useBrandStatuses(workspace, brand?.id);
-  /** The one step that unblocks a social: make the profile, or set up posting and link it under Accounts. */
+  const socials = brand ? brandSocials(workspace, brand.id, statuses) : [];
+  /** The one step that unblocks a social: Settings for Ayrshare/X keys, or the brand's Socials tab. */
   function fix(status: SocialStatus) {
     const kind = status.action?.kind;
-    if ((kind === 'create' || kind === 'finish-signup') && onCreateProfile) onCreateProfile(status.platform);
+    if ((kind === 'connect-ayrshare' || kind === 'x-keys') && onOpenSettings) onOpenSettings();
     else onShowAccounts?.();
   }
   const inCategory = videos.filter((video) => video.categoryId === category?.id).sort((a, b) => b.createdAt - a.createdAt);
@@ -153,7 +153,7 @@ export default function VideoLibrary({ workspace, loaded, busy, onSave, onOpen, 
   }
 
   const header = fixedBrand ? null : <PageHeader title="Video library" description="Each brand's videos, grouped into categories. Add a file or make one with AI, then post it to the brand's socials."/>;
-  if (!brand) return <>{header}<section className="card empty-state"><div className="empty-icon"><Film size={22}/></div><strong>No brands yet</strong><p>Create accounts for a brand first. Its categories and videos show up here.</p></section></>;
+  if (!brand) return <>{header}<section className="card empty-state"><div className="empty-icon"><Film size={22}/></div><strong>No brands yet</strong><p>Create a brand first. Its categories and videos show up here.</p></section></>;
   const brandNotes = [brand.notes, ...workspace.accounts.filter((account) => account.brandId === brand.id).map((account) => account.bio ?? '')].filter(Boolean).join('\n').slice(0, 3000);
   const counts = Object.fromEntries(STAGES.map(({ id }) => [id, inCategory.filter((video) => videoStage(video, socials) === id).length])) as Record<Stage, number>;
 
@@ -187,18 +187,21 @@ export default function VideoLibrary({ workspace, loaded, busy, onSave, onOpen, 
           </div>
           {panel === 'make' && <MakeVideo key={category.id} brandName={brand.name} brandNotes={brandNotes} category={category} disabled={disabled} onMake={generations.make} onClose={() => setPanel(null)} onManageSources={onManageSources}/>}
           {panel === 'add' && <AddVideo key={category.id} brandId={brand.id} category={category} disabled={disabled} onSave={(video) => save({ videos: [...videos, video] }, `Added "${video.title}" to ${category.name}.`)} onClose={() => setPanel(null)}/>}
-          {socials.length === 0 && <p className="library-hint">{brand.name} has no social profiles yet, so there is nowhere to post. Add them under Accounts.</p>}
+          {socials.length === 0 && <p className="library-hint">No socials linked on Ayrshare for {brand.name} yet. {onShowAccounts ? <button type="button" className="text-button" onClick={onShowAccounts}>Link socials</button> : 'Link them on the Socials tab.'}</p>}
           {inCategory.length > 0 && <div className="segmented library-stages" role="group" aria-label="Stage">
             <button type="button" aria-pressed={stage === 'all'} onClick={() => setStage('all')}>All <small>{inCategory.length}</small></button>
             {STAGES.map(({ id, label }) => <button type="button" key={id} aria-pressed={stage === id} onClick={() => setStage(id)}>{label} <small>{counts[id]}</small></button>)}
           </div>}
           {inCategory.length === 0 ? <div className="library-empty">No videos in {category.name} yet. Make one with AI or add a file.</div>
             : shown.length === 0 ? <div className="library-empty">Nothing in {STAGES.find((item) => item.id === stage)?.label} right now.</div> : <ul className="library-videos">
-            {shown.map((video) => <VideoRow key={video.id} video={video} socials={socials} busy={busy} disabled={disabled} progress={generations.progress[video.id]}
-              onToggle={(platform) => togglePosted(video, platform)} onOpen={onOpen} onRemove={() => removeVideo(video)} onRetry={() => generations.retry(video)}
+            {shown.map((video) => {
+              const rowSocials = ORDER.filter((platform) => socials.includes(platform) || video.posted.includes(platform) || Boolean(video.scheduled?.[platform]));
+              return <VideoRow key={video.id} video={video} socials={rowSocials} busy={busy} disabled={disabled} progress={generations.progress[video.id]}
+              onToggle={(platform) => togglePosted(video, platform)} onRemove={() => removeVideo(video)} onRetry={() => generations.retry(video)}
               category={category} brandName={brand.name} brandNotes={brandNotes} onSaveText={(path, edit) => saveTextVideo(video, path, edit)} onSavePost={(draft, defaults) => savePost(draft, defaults, `Saved the post details of "${draft.title}".`)}
               statuses={statuses} onFix={fix} autoSchedule={postingSettings(workspace).autoSchedule}
-              part={videoPartLabel(workspace, video)} waitingOn={(platform) => waitingOnEarlierPart(workspace, video, platform)} earlierPart={(platform) => earlierPartMissing(workspace, video, platform)}/>)}
+              part={videoPartLabel(workspace, video)} waitingOn={(platform) => waitingOnEarlierPart(workspace, video, platform)} earlierPart={(platform) => earlierPartMissing(workspace, video, platform)}/>;
+            })}
           </ul>}
         </>}
         {error && <div className="error-message" role="alert">{error}</div>}
@@ -243,7 +246,7 @@ function useAutoFill(workspace: Workspace, brandId: string | undefined, onSave: 
   }, [next?.id, tick]);
 }
 
-type RowProps = { video: Video; category: VideoCategory; brandName: string; brandNotes?: string; onSaveText?: (path: string, edit: TextEdit) => Promise<boolean | undefined>; socials: Platform[]; busy: boolean; disabled: boolean; progress?: string; onToggle: (platform: Platform) => void; onOpen: Props['onOpen']; onRemove: () => void; onRetry: () => void;
+type RowProps = { video: Video; category: VideoCategory; brandName: string; brandNotes?: string; onSaveText?: (path: string, edit: TextEdit) => Promise<boolean | undefined>; socials: Platform[]; busy: boolean; disabled: boolean; progress?: string; onToggle: (platform: Platform) => void; onRemove: () => void; onRetry: () => void;
   onSavePost?: (draft: Video, saveDefaults: boolean) => Promise<boolean | undefined>;
   statuses: SocialStatus[]; onFix: (status: SocialStatus) => void;
   /** Whether the queue schedules waiting videos by itself. */

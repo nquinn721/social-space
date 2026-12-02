@@ -4,7 +4,7 @@ import type { SocialStatus } from './brandStatus';
 import type { Workspace } from './model';
 
 describe('posts remaining on a brand card', () => {
-  it('counts posts still to make, which of them Ayrshare can post now, and the ones it already has scheduled', () => {
+  it('counts posts still to make across linked socials, and ignores unlinked ones', () => {
     const workspace: Workspace = {
       businessName: '', brands: [{ id: 'b', name: 'Bunny', notes: '' }], accounts: [], channels: [],
       videos: [
@@ -14,11 +14,11 @@ describe('posts remaining on a brand card', () => {
     };
     const statuses: SocialStatus[] = [
       { platform: 'instagram', kind: 'ready', tone: 'ok', label: 'Ready', detail: '', canPost: true },
-      { platform: 'tiktok', kind: 'not-linked', tone: 'todo', label: 'Not linked', detail: '', canPost: false },
+      { platform: 'tiktok', kind: 'not-linked', tone: 'muted', label: 'Not linked', detail: '', canPost: false },
       { platform: 'facebook', kind: 'ready', tone: 'ok', label: 'Ready', detail: '', canPost: true },
-      { platform: 'youtube', kind: 'no-profile', tone: 'muted', label: 'No profile', detail: '', canPost: false },
+      { platform: 'x', kind: 'no-x-keys', tone: 'todo', label: 'Needs X app keys', detail: '', canPost: false },
     ];
-    // v: instagram + tiktok to make; w: tiktok + facebook to make, instagram scheduled.
+    // v: instagram + x to make; w: facebook + x to make, instagram scheduled. tiktok is unlinked so not counted.
     expect(postsToMake(workspace, 'b', statuses)).toEqual({ total: 4, now: 2, scheduled: 1 });
   });
 });

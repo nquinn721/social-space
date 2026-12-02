@@ -7,45 +7,49 @@ import type { Account, Brand, Workspace } from './model';
 import type { Ayrshare } from './useAyrshare';
 import type { BrandSocials } from './ayrshareService';
 
-vi.mock('./profileService', () => ({ onPasswordSaved: () => () => undefined, hasAccountPassword: vi.fn(async () => true), revealAccountPassword: vi.fn(), setAccountPassword: vi.fn() }));
-vi.mock('./brandWindowService', async (load) => ({ ...(await load<typeof import('./brandWindowService')>()), openProfilePage: vi.fn(async () => undefined), openPasswordReset: vi.fn(async () => undefined), saveResetPassword: vi.fn(async () => undefined) }));
-import { openPasswordReset, openProfilePage, saveResetPassword } from './brandWindowService';
+vi.mock('./profileService', () => ({
+  openProfilePage: vi.fn(async () => {}),
+  hasAccountPassword: vi.fn(async () => false),
+  revealAccountPassword: vi.fn(async () => 'secret'),
+  setAccountPassword: vi.fn(async () => {}),
+  onPasswordSaved: () => () => undefined,
+}));
+import * as profile from './profileService';
+
 const ayrshare = vi.hoisted(() => ({ value: {} as Partial<Ayrshare> }));
 vi.mock('./useAyrshare', () => ({ useAyrshare: () => ayrshare.value }));
-afterEach(cleanup);
 
 const brand: Brand = { id: 'b1', name: 'Soft Wings', notes: '' };
-const profile = (id: string, platform: Account['platform'], extra: Partial<Account> = {}): Account => ({ id, platform, label: 'Soft Wings', handle: 'softwings', status: 'active', notes: '', brandId: 'b1', signupEmail: 'softwings25+softwings@gmail.com', ...extra });
+const profileRow = (id: string, platform: Account['platform'], extra: Partial<Account> = {}): Account => ({ id, platform, label: 'Soft Wings', handle: 'softwings', status: 'active', notes: '', brandId: 'b1', signupEmail: 'softwings25+softwings@gmail.com', ...extra });
 const workspaceOf = (accounts: Account[]): Workspace => ({ businessName: '', brands: [brand], accounts, channels: [] });
 
-function setAyrshare(connected: boolean, socials?: BrandSocials | null) {
+function setAyrshare(connected: boolean, socials?: BrandSocials | null, xKeys = true) {
   ayrshare.value = {
-    status: connected ? { connected: true, working: true, xKeys: true, account: 'me', detail: null } : { connected: false, working: null, xKeys: false, account: null, detail: null },
+    status: { connected, working: connected ? true : null, xKeys, account: connected ? 'nate@softwings.com' : null, detail: null },
     brands: socials === undefined ? {} : { b1: { socials } },
-    inputs: () => ({ ayrshare: { connected, xKeys: true }, socials }),
+    inputs: () => ({ ayrshare: { connected, xKeys }, socials }),
     createProfile: vi.fn(async () => {}), adoptProfile: vi.fn(async () => {}), link: vi.fn(async () => {}), refreshBrand: vi.fn(async () => {}),
   };
 }
-beforeEach(() => setAyrshare(true, { hasProfile: true, linked: [] }));
+beforeEach(() => { vi.clearAllMocks(); setAyrshare(true, { hasProfile: true, linked: [] }); });
+afterEach(cleanup);
 
 function show(accounts: Account[], extra: Partial<Parameters<typeof BrandAccounts>[0]> = {}) {
-  return render(<BrandAccounts workspace={workspaceOf(accounts)} brand={brand} accounts={accounts} loaded busy={false} onEditAccount={vi.fn()} {...extra}/>);
+  return render(<BrandAccounts workspace={workspaceOf(accounts)} brand={brand} accounts={accounts} loaded busy={false} {...extra}/>);
 }
 
-describe('brand accounts', () => {
+describe('brand socials', () => {
   it('sends Connect Ayrshare to Settings when Ayrshare is not connected', async () => {
     setAyrshare(false);
     const navigate = vi.fn();
-    show([profile('tt', 'tiktok')], { onNavigate: navigate });
+    show([], { onNavigate: navigate });
     await userEvent.setup().click(screen.getByRole('button', { name: /Connect Ayrshare/ }));
     expect(navigate).toHaveBeenCalledWith('settings', 'ayrshare');
-    // The brand-wide step isn't repeated on every row.
-    expect(within(screen.getByRole('listitem', { name: 'TikTok profile' })).queryByRole('button', { name: /Connect Ayrshare/ })).not.toBeInTheDocument();
   });
 
   it('makes the brand its Ayrshare profile in one click, or takes a pasted profile key', async () => {
     setAyrshare(true, { hasProfile: false, linked: [] });
-    show([profile('tt', 'tiktok')]);
+    show([]);
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: /Set up posting/ }));
     expect(ayrshare.value.createProfile).toHaveBeenCalledWith(brand);
@@ -55,50 +59,40 @@ describe('brand accounts', () => {
     expect(ayrshare.value.adoptProfile).toHaveBeenCalledWith(brand, 'KEY-123');
   });
 
-  it('shows what is linked on Ayrshare and links the rest in the brand\'s window', async () => {
-    setAyrshare(true, { hasProfile: true, linked: [{ platform: 'instagram', name: 'softwings', refresh: false }] });
-    show([profile('ig', 'instagram'), profile('tt', 'tiktok')]);
-    expect(within(screen.getByRole('listitem', { name: 'Instagram profile' })).getByText('Ready')).toBeInTheDocument();
-    const tiktok = screen.getByRole('listitem', { name: 'TikTok profile' });
-    expect(within(tiktok).getByText('Not linked')).toBeInTheDocument();
-    expect(screen.getByText(/Link TikTok on Ayrshare/)).toBeInTheDocument();
+  it('shows linked socials from Ayrshare without blocking on saved email and has one Link socials button', async () => {
+    setAyrshare(true, { hasProfile: true, linked: [{ platform: 'instagram', name: 'softwings25', refresh: false }, { platform: 'tiktok', name: 'softwings', refresh: false }] });
+    show([profileRow('ig', 'instagram', { signupEmail: 'softwings25@gmail.com' })]);
+    const igRow = screen.getByRole('listitem', { name: 'Instagram social' });
+    expect(within(igRow).getByText('Ready')).toBeInTheDocument();
+    expect(within(igRow).queryByText('Uses main Gmail')).not.toBeInTheDocument();
+    const xRow = screen.getByRole('listitem', { name: 'X social' });
+    expect(within(xRow).getByText('Not linked')).toBeInTheDocument();
+    expect(within(xRow).queryByRole('button', { name: /Link X/ })).not.toBeInTheDocument();
     const user = userEvent.setup();
-    await user.click(within(tiktok).getByRole('button', { name: 'Link TikTok' }));
-    expect(ayrshare.value.link).toHaveBeenCalledWith(brand);
     await user.click(screen.getByRole('button', { name: /Link socials/ }));
-    expect(ayrshare.value.link).toHaveBeenCalledTimes(2);
+    expect(ayrshare.value.link).toHaveBeenCalledWith(brand);
+    await user.click(within(igRow).getByRole('button', { name: 'Open Instagram profile' }));
+    expect(profile.openProfilePage).toHaveBeenCalledWith('instagram', 'softwings25');
   });
 
-  it('flags a profile saved with the main Gmail and never fills that login', async () => {
-    const tt = profile('tt', 'tiktok', { signupEmail: 'softwings25@gmail.com' });
-    const edit = vi.fn();
-    show([tt], { onEditAccount: edit });
-    const row = screen.getByRole('listitem', { name: 'TikTok profile' });
-    expect(within(row).getByText('Uses main Gmail')).toBeInTheDocument();
+  it('stores and edits username, email and password inline under Login without any heavy drawer', async () => {
+    setAyrshare(true, { hasProfile: true, linked: [{ platform: 'tiktok', name: 'softwings', refresh: false }] });
+    const onSaveLogin = vi.fn(async () => 'tt-new');
+    show([], { onSaveLogin });
     const user = userEvent.setup();
-    await user.click(within(row).getByRole('button', { name: 'Give it its own login' }));
-    expect(edit).toHaveBeenCalledWith(tt);
-    await user.click(within(row).getByRole('button', { name: 'View TikTok profile' }));
-    expect(openProfilePage).toHaveBeenLastCalledWith({ platform: 'tiktok', brandId: 'b1', accountId: undefined, handle: 'softwings', email: '', inBrowser: false });
-    await user.click(within(row).getByRole('button', { name: 'TikTok details' }));
-    expect(within(row).queryByRole('button', { name: /Reset password/ })).not.toBeInTheDocument();
-  });
+    const ttRow = screen.getByRole('listitem', { name: 'TikTok social' });
+    await user.click(within(ttRow).getByRole('button', { name: 'TikTok login' }));
+    await user.type(within(ttRow).getByLabelText(/New password for TikTok/), 'my-secret-pw');
+    await user.click(within(ttRow).getByRole('button', { name: 'Save' }));
+    expect(onSaveLogin).toHaveBeenCalledWith('tiktok', { handle: 'softwings', signupEmail: '' });
+    expect(profile.setAccountPassword).toHaveBeenCalledWith('tt-new', 'my-secret-pw');
 
-  it('opens profiles, adds socials, and resets a password only saving it once it worked', async () => {
-    const onAddSocial = vi.fn();
-    show([profile('tt', 'tiktok')], { onAddSocial });
-    const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'TikTok details' }));
-    expect(screen.getByText('softwings25+softwings@gmail.com')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Open in browser/ }));
-    expect(openProfilePage).toHaveBeenLastCalledWith(expect.objectContaining({ accountId: 'tt', inBrowser: true }));
-    await user.click(screen.getByRole('button', { name: /Reset password/ }));
-    expect(openPasswordReset).toHaveBeenCalledWith({ platform: 'tiktok', brandId: 'b1', accountId: 'tt', handle: 'softwings', email: 'softwings25+softwings@gmail.com' });
-    expect(saveResetPassword).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: /It worked, save it/ }));
-    expect(saveResetPassword).toHaveBeenCalledWith('tt');
-    await user.click(screen.getByRole('button', { name: /Add YouTube/ }));
-    expect(onAddSocial).toHaveBeenCalledWith('youtube');
-    expect(screen.queryByRole('button', { name: /Add TikTok/ })).not.toBeInTheDocument();
+    await user.click(within(ttRow).getByRole('button', { name: /Edit username & email/ }));
+    const handleInput = within(ttRow).getByLabelText('Username');
+    await user.clear(handleInput);
+    await user.type(handleInput, '@softwings_tt');
+    await user.type(within(ttRow).getByLabelText('Email'), 'softwings25+tt@gmail.com');
+    await user.click(within(ttRow).getByRole('button', { name: 'Save login' }));
+    expect(onSaveLogin).toHaveBeenLastCalledWith('tiktok', { accountId: undefined, handle: 'softwings_tt', signupEmail: 'softwings25+tt@gmail.com' });
   });
 });

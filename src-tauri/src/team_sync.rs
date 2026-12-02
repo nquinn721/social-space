@@ -57,11 +57,12 @@ const SHARED_SERVICES: &[(&str, &[&str], bool)] = &[
 ];
 const VIDEO_SOURCE_SERVICE: &str = "social-manager-video-source";
 
+const SESSIONS_FILE: &str = "browser-sessions.json";
 /// App data files shared whole: the list of video sources (names, providers, which one is active).
-const SHARED_FILES: &[&str] = &["video-sources.json", crate::browser_sessions::SESSIONS_FILE];
+const SHARED_FILES: &[&str] = &["video-sources.json", SESSIONS_FILE];
 /// Shared files that are JSON objects merged key by key (one brand's sign-ins at a time), so both PCs
 /// can save different brands at once. The others are taken whole.
-const KEYED_FILES: &[&str] = &[crate::browser_sessions::SESSIONS_FILE];
+const KEYED_FILES: &[&str] = &[SESSIONS_FILE];
 
 #[derive(Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -767,7 +768,7 @@ mod tests {
 
     #[test]
     fn brand_sign_ins_merge_brand_by_brand() {
-        let name = crate::browser_sessions::SESSIONS_FILE;
+        let name = SESSIONS_FILE;
         let base_file = br#"{"b1":{"savedAt":1},"b2":{"savedAt":1}}"#.to_vec();
         let base = file_hashes(&[(name.to_string(), base_file)].into());
         // This PC signed in again on b1; the other PC did on b2 and added b3.
@@ -872,7 +873,7 @@ mod tests {
         assert!(!push(&a, &key, &account, workspace.clone(), vec!["acc1".into()]).await.unwrap().pushed);
 
         // A brand signed in on each PC at once: both sign-ins end up on both PCs.
-        let sessions = crate::browser_sessions::SESSIONS_FILE;
+        let sessions = SESSIONS_FILE;
         std::fs::write(dir_a.path().join(sessions), br#"{"b1":{"savedAt":10,"savedBy":"A","cookies":[]}}"#).unwrap();
         fetch(&a, &key, &account, vec![]).await.unwrap();
         assert!(push(&a, &key, &account, workspace.clone(), vec![]).await.unwrap().pushed);

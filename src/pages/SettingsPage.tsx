@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Bot, Building2, Mail, Palette, RefreshCw, RotateCw, Send, ShieldCheck, Sparkles, UserCheck, Users } from 'lucide-react';
+import { Bot, Building2, Palette, RefreshCw, RotateCw, Send, ShieldCheck, Sparkles, UserCheck, Users } from 'lucide-react';
 import LookSettings from '../LookSettings';
 import type { View, Workspace } from '../model';
 import AyrshareSettings from '../AyrshareSettings';
 import VideoSources from '../VideoSources';
-import EmailSettings from '../EmailSettings';
 import PartnerReviewSettings from '../PartnerReviewSettings';
 import TeamSyncSettings from '../TeamSyncSettings';
 import type { TeamSync } from '../useTeamSync';
@@ -13,13 +12,12 @@ import { PageHeader } from '../ui';
 
 type Props = { workspace?: Workspace; onNavigate?: (view: View) => void; businessName: string; onBusinessNameChange: (value: string) => void; onSaveBusinessName: () => void; busy: boolean; loaded: boolean; /** Who manages app updates ("Ava"); null or absent when the app updates itself. */ updatesManagedBy?: string | null; teamSync?: TeamSync };
 
-/** Ayrshare, Grok and Look first (the three things to set); the rest is kept below for sign-up and sharing. */
+/** Ayrshare, Grok and Look first (the three things to set); workspace and sharing below. */
 const SECTIONS = [
   { id: 'ayrshare', label: 'Ayrshare', icon: Send },
   { id: 'grok', label: 'Grok', icon: Sparkles },
   { id: 'look', label: 'Look', icon: Palette },
   { id: 'workspace', label: 'Workspace', icon: Building2 },
-  { id: 'email', label: 'Sign-up email', icon: Mail },
   { id: 'partner-review', label: 'Partner review', icon: UserCheck },
   { id: 'team-sync', label: 'Shared accounts', icon: Users },
 ];
@@ -37,7 +35,7 @@ function AssistantSettingsCard() {
   const available = models?.includes(settings.model);
   return <div id="assistant">
     <h3><Bot size={15}/> Writing</h3>
-    <p>Captions, hashtags, stories, profile bios, comment replies, the assistant and the Suggest buttons use this Grok model with the same xAI key. What it writes from is sent to xAI.</p>
+    <p>Captions, hashtags, stories, comment replies, the assistant and the Suggest buttons use this Grok model with the same xAI key. What it writes from is sent to xAI.</p>
     <div className={`status-line ${models?.length ? '' : 'off'}`}><span className="dot"/><span>{models === null ? 'Checking your xAI key…' : models.length ? `Grok is ready with ${models.length} ${models.length === 1 ? 'model' : 'models'}.` : 'No working xAI key yet. Add it as a Grok video source above.'}</span><button type="button" className="ghost-button small-button" disabled={checking} onClick={() => void check()}><RefreshCw size={14}/> Check</button></div>
     <label htmlFor="settings-model">Model</label>
     {models?.length ? <select id="settings-model" value={available ? settings.model : ''} onChange={(event) => update({ ...settings, model: event.target.value })}>
@@ -87,16 +85,15 @@ export default function SettingsPage({ workspace, onNavigate, businessName, onBu
         <h2 className="settings-more">More</h2>
         <form className="settings-card" id="workspace" onSubmit={(event) => { event.preventDefault(); onSaveBusinessName(); }}>
           <h2><Building2 size={17}/> Workspace</h2>
-          <p>The business name shown in the sidebar. It's only for you here and doesn't change anything on a platform.</p>
+          <p>The business name shown in the sidebar. It&apos;s only for you here and doesn&apos;t change anything on a platform.</p>
           <label htmlFor="business">Business or LLC name</label>
           <input id="business" value={businessName} maxLength={120} onChange={(event) => onBusinessNameChange(event.target.value)} placeholder="e.g. Soft Wings LLC"/>
           <button className="primary-button" disabled={busy || !loaded}>Save changes</button>
         </form>
-        <EmailSettings/>
         <PartnerReviewSettings/>
         {teamSync && <TeamSyncSettings sync={teamSync}/>}
         {updatesManagedBy && <section className="settings-card" id="updates"><h2><RotateCw size={17}/> Updates</h2><p className="footnote">Updates managed by {updatesManagedBy}.</p></section>}
-        <div className="privacy-note"><ShieldCheck size={18}/><span>Your workspace is stored on this PC{teamSync?.status?.enabled ? ' and shared, encrypted, with your partner' : ''}. Passwords live in Windows Credential Manager and are only shown when you ask.</span></div>
+        <div className="privacy-note"><ShieldCheck size={18}/><span>Your workspace is stored on this PC{teamSync?.status?.enabled ? ' and shared, encrypted, with your partner' : ''}. Saved passwords and Ayrshare keys live in Windows Credential Manager.</span></div>
       </div>
     </div>
   </>;

@@ -58,44 +58,42 @@ const base: Workspace = {
   videos: [bunny],
 };
 const kling = { id: 'k1', name: 'Main Kling', provider: 'kling' as const, status: 'verified' as const, checkedAt: 1, creditsRemaining: null, detail: null };
-function setup(workspace = base, extra: { onShowAccounts?: () => void; onCreateProfile?: (platform: Platform) => void } = {}) {
+function setup(workspace = base, extra: { onShowAccounts?: () => void; onOpenSettings?: () => void } = {}) {
   const onSave = vi.fn(async (_next: Workspace, _message: string) => true as boolean | undefined);
-  const onOpen = vi.fn();
   const onManageSources = vi.fn();
-  const view = render(<VideoLibrary workspace={workspace} loaded busy={false} onSave={onSave} onOpen={onOpen} onManageSources={onManageSources} {...extra}/>);
-  return { onSave, onOpen, onManageSources, view, user: userEvent.setup() };
+  const view = render(<VideoLibrary workspace={workspace} loaded busy={false} onSave={onSave} onManageSources={onManageSources} {...extra}/>);
+  return { onSave, onManageSources, view, user: userEvent.setup() };
 }
 
 describe('video library', () => {
-  it('never posts through a profile saved with the main Gmail', () => {
+  it('posts to linked socials on Ayrshare even without local accounts or when main Gmail is saved', () => {
+    ayrshare.linked = ['instagram', 'tiktok'];
     const tiktok = { ...profile('2', 'tiktok'), signupEmail: 'SoftWings25@gmail.com' };
-    setup({ ...base, accounts: [profile('1', 'instagram'), tiktok] });
+    setup({ ...base, accounts: [tiktok] });
     const video = screen.getByRole('listitem', { name: 'Bunny hop' });
-    expect(within(video).queryByRole('button', { name: 'Post to TikTok now' })).not.toBeInTheDocument();
-    expect(within(video).getByRole('button', { name: /Give it its own login \(TikTok\)/ })).toBeInTheDocument();
+    expect(within(video).getByRole('button', { name: 'Post to TikTok now' })).toBeInTheDocument();
   });
 
-  it('offers to create a profile instead of posting where the brand has none yet', async () => {
-    const onCreateProfile = vi.fn();
-    const { user } = setup({ ...base, accounts: [profile('1', 'instagram'), profile('2', 'tiktok', 'planned')] }, { onCreateProfile });
-    const video = screen.getByRole('listitem', { name: 'Bunny hop' });
-    expect(within(video).queryByRole('button', { name: 'Post to TikTok now' })).not.toBeInTheDocument();
-    await user.click(within(video).getByRole('button', { name: /Finish sign-up \(TikTok\)/ }));
-    expect(onCreateProfile).toHaveBeenCalledWith('tiktok');
-    await user.click(within(video).getByRole('button', { name: /Edit post/ }));
-    expect(within(video).getByText(/TikTok account isn't made yet/)).toBeInTheDocument();
-  });
-
-  it('sends a social that is not linked on Ayrshare to the brand\'s accounts', async () => {
-    ayrshare.linked = ['instagram'];
+  it('only shows linked socials and prompts to link socials when none are linked yet', async () => {
+    ayrshare.linked = [];
     const onShowAccounts = vi.fn();
-    const { user } = setup(base, { onShowAccounts });
-    const video = screen.getByRole('listitem', { name: 'Bunny hop' });
-    await user.click(within(video).getByRole('button', { name: /Link TikTok \(TikTok\)/ }));
+    const { user } = setup({ ...base, videos: [{ ...bunny, posted: [] }] }, { onShowAccounts });
+    await user.click(screen.getByRole('button', { name: 'Link socials' }));
     expect(onShowAccounts).toHaveBeenCalled();
   });
 
+  it('sends X linked without X keys to Settings', async () => {
+    ayrshare.linked = ['instagram', 'x'];
+    ayrshare.value.inputs = () => ({ ayrshare: { connected: true, xKeys: false }, socials: { hasProfile: true, linked: [{ platform: 'instagram', name: 'mia', refresh: false }, { platform: 'x', name: 'mia', refresh: false }] } });
+    const onOpenSettings = vi.fn();
+    const { user } = setup(base, { onOpenSettings });
+    const video = screen.getByRole('listitem', { name: 'Bunny hop' });
+    await user.click(within(video).getByRole('button', { name: /Add X app keys \(X\)/ }));
+    expect(onOpenSettings).toHaveBeenCalled();
+  });
+
   it('posts to one social right away through Ayrshare after asking', async () => {
+    ayrshare.linked = ['instagram', 'tiktok'];
     const { user } = setup({ ...base, videos: [{ ...bunny, caption: 'Hop hop' }] });
     const video = screen.getByRole('listitem', { name: 'Bunny hop' });
     expect(within(video).getByText('In the queue')).toBeInTheDocument();
@@ -137,16 +135,18 @@ describe('video library', () => {
     expect(openPostLink).toHaveBeenCalledWith('https://www.instagram.com/reel/abc/');
   });
 
-  it('counts videos per category and how many are on every social', () => {
+  it('counts videos per category and how many are on every linked social', () => {
+    ayrshare.linked = ['instagram', 'tiktok', 'x'];
     expect(categoryProgress(base.videos!, ['instagram'])).toEqual({ total: 1, everywhere: 1 });
     expect(categoryProgress(base.videos!, ['instagram', 'tiktok'])).toEqual({ total: 1, everywhere: 0 });
     setup();
     expect(screen.getByRole('button', { name: 'Rabbit 1' })).toHaveAttribute('aria-pressed', 'true');
-    // Only the socials the brand has a profile on get a tile: no Facebook without a Facebook account.
+    // Only the linked socials get a tile: instagram posted, tiktok + x left to make.
     expect(screen.getByText('1 video · 2 posts to make')).toBeInTheDocument();
   });
 
   it("shows where a video is up, never marks one posted from a logo, and unmarks after asking", async () => {
+    ayrshare.linked = ['instagram', 'tiktok', 'x'];
     const { onSave, user } = setup();
     const video = screen.getByRole('listitem', { name: 'Bunny hop' });
     expect(within(video).getByText('Posted on 1 of 3')).toBeInTheDocument();
@@ -371,6 +371,7 @@ describe('post details', () => {
 
 describe('content stages', () => {
   it('filters posts by stage', async () => {
+    ayrshare.linked = ['instagram'];
     const review: Video = { ...bunny, id: 'v3', title: 'Hop review', posted: [], createdAt: 3 };
     const bunnyEverywhere = { ...bunny, posted: ['instagram', 'facebook'] as Video['posted'] };
     const { user } = setup({ ...base, accounts: [profile('1', 'instagram')], videos: [bunnyEverywhere, review] });

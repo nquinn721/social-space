@@ -1,37 +1,24 @@
-import { AppWindow, Check, ChevronDown, Copy, ExternalLink, KeyRound, Link2, Loader2, Pencil, Plus, RefreshCw, Send, Trash2, TriangleAlert } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { brandLogin, openPasswordReset, openProfilePage, saveResetPassword, wrongLogin } from './brandWindowService';
-import { sharesLogins } from './brands';
-import { useBrandStatuses, type SocialStatus } from './brandStatus';
+import { Check, ChevronDown, Copy, ExternalLink, KeyRound, Link2, Loader2, Pencil, RefreshCw, Send, TriangleAlert } from 'lucide-react';
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { linkedStatuses, useBrandStatuses, type SocialStatus } from './brandStatus';
 import { getPlatform, normalizeHandle, PLATFORMS, type Account, type Brand, type Platform, type View, type Workspace } from './model';
-import { PasswordCell } from './SignIns';
+import { openProfilePage } from './profileService';
+import { PasswordField } from './SignIns';
 import { useAyrshare } from './useAyrshare';
 import { BrandMark, errorText } from './ui';
 
-/** Something the brand page asks this tab to do for one social, e.g. its "Link Instagram" chip. */
-export type AccountRequest = { platform: Platform; kind: 'link' | 'view'; at: number };
+export type LoginDraft = { accountId?: string; handle: string; signupEmail: string };
 
 type Props = {
   workspace: Workspace;
   brand: Brand;
-  /** This brand's profiles, in platform order. */
+  /** Stored login records for this brand (optional reference data: username, email, password). */
   accounts: Account[];
   loaded: boolean;
   busy: boolean;
-  onEditAccount: (account: Account) => void;
-  /** Opens the social's sign-up page with this profile's details filled in. */
-  onSignUp?: (account: Account) => void;
-  onAlreadyCreated?: (account: Account) => void;
-  onRemoveAccount?: (account: Account) => void;
-  /** Adds this brand on another social and goes straight to its filled-in sign-up page. */
-  onAddSocial?: (platform: Platform) => void;
+  /** Saves a social's stored username/email (creating a reference record if needed) and returns its account id. */
+  onSaveLogin?: (platform: Platform, draft: LoginDraft) => Promise<string | undefined>;
   onNavigate?: (view: View, section?: string) => void;
-  /** Why a social can't be added the usual way (e.g. its login is full), shown on the add button. */
-  addHint?: (platform: Platform) => string;
-  /** Problems that would stop this profile signing up, e.g. an email another account already uses. */
-  warnings?: (account: Account) => string[];
-  /** Run once when it changes: link or open one social straight away. */
-  request?: AccountRequest;
 };
 
 function CopyValue({ value, label }: { value: string; label: string }) {
@@ -41,8 +28,8 @@ function CopyValue({ value, label }: { value: string; label: string }) {
 }
 
 /**
- * The brand's posting on Ayrshare in one panel: connect Ayrshare, give the brand its Ayrshare profile, link
- * its socials. Every step is one button, and what it shows comes from Ayrshare itself.
+ * The brand's Ayrshare connection in one compact bar: connect Ayrshare, create or adopt the brand's
+ * Ayrshare profile, and open Ayrshare's linking page.
  */
 function BrandPosting({ brand, statuses, disabled, onNavigate }: { brand: Brand; statuses: SocialStatus[]; disabled: boolean; onNavigate?: (view: View, section?: string) => void }) {
   const ayrshare = useAyrshare();
@@ -53,9 +40,7 @@ function BrandPosting({ brand, statuses, disabled, onNavigate }: { brand: Brand;
   const [profileKey, setProfileKey] = useState('');
   const status = ayrshare.status;
   const socials = ayrshare.brands[brand.id]?.socials;
-  const own = statuses.filter((item) => item.kind !== 'no-profile' && item.kind !== 'not-created');
-  const linked = own.filter((item) => item.canPost || item.kind === 'no-x-keys');
-  const toLink = own.filter((item) => item.kind === 'not-linked' || item.kind === 'relink');
+  const linked = linkedStatuses(statuses);
 
   async function run(action: () => Promise<void>, done?: string) {
     if (working) return;
@@ -71,7 +56,7 @@ function BrandPosting({ brand, statuses, disabled, onNavigate }: { brand: Brand;
   let line: string; let tone: 'ok' | 'todo' | 'checking' | 'problem'; let body: ReactNode = null;
   if (status === null) { line = 'Checking Ayrshare…'; tone = 'checking'; }
   else if (!status.connected || status.working === false) {
-    tone = 'todo'; line = 'Posting goes through Ayrshare. Connect it once under Settings, then set up each brand here.';
+    tone = 'todo'; line = 'Posting goes through Ayrshare. Connect it once under Settings, then link each brand here.';
     body = onNavigate ? <button type="button" className="primary-button small-button" onClick={() => onNavigate('settings', 'ayrshare')}><KeyRound size={14}/> Connect Ayrshare</button> : null;
   } else if (socials === undefined) { line = 'Asking Ayrshare which socials are linked…'; tone = 'checking'; }
   else if (socials === null) {
@@ -84,12 +69,12 @@ function BrandPosting({ brand, statuses, disabled, onNavigate }: { brand: Brand;
       <button type="button" className="ghost-button small-button" disabled={working} onClick={() => setPasting((value) => !value)}>Already have a profile key?</button>
     </>;
   } else {
-    tone = toLink.length ? 'todo' : 'ok';
-    line = own.length === 0 ? 'Ayrshare is set up. Create the brand\'s profiles on the socials, then link them here.'
-      : toLink.length === 0 ? `Posting is set up: ${linked.map((item) => getPlatform(item.platform).name).join(', ')} ${linked.length === 1 ? 'is' : 'are'} linked on Ayrshare.`
-      : `Link ${toLink.map((item) => getPlatform(item.platform).name).join(', ')} on Ayrshare. The page opens in ${brand.name}'s window with each login filled in; sign in and allow access.`;
+    tone = linked.length ? 'ok' : 'todo';
+    line = linked.length === 0
+      ? `Link whichever socials you want to post to on Ayrshare. Opens in a separate window for ${brand.name}.`
+      : `Linked on Ayrshare: ${linked.map((item) => getPlatform(item.platform).name).join(', ')}.`;
     body = <>
-      <button type="button" className={toLink.length ? 'primary-button small-button' : 'outline-button small-button'} disabled={disabled || working} onClick={() => void run(() => ayrshare.link(brand), 'The linking page is open. Links show up here a few seconds after you allow them.')}><Link2 size={14}/> {toLink.length ? 'Link socials' : 'Link another social'}</button>
+      <button type="button" className={linked.length ? 'outline-button small-button' : 'primary-button small-button'} disabled={disabled || working} onClick={() => void run(() => ayrshare.link(brand), 'The linking page is open. Links show up here a few seconds after you allow them.')}><Link2 size={14}/> Link socials</button>
       <button type="button" className="ghost-button small-button" disabled={working} aria-label="Check links again" onClick={() => void run(() => ayrshare.refreshBrand(brand.id))}><RefreshCw size={14}/> Check</button>
     </>;
   }
@@ -107,131 +92,126 @@ function BrandPosting({ brand, statuses, disabled, onNavigate }: { brand: Brand;
 }
 
 /**
- * A brand's profiles as one compact list: its posting on Ayrshare first, then each social on one line with
- * where it stands (created, its own login, linked on Ayrshare) and the one button that moves it on. Sign-in
- * details are one click away under Details. Socials the brand isn't on yet are one click to add.
+ * A brand's socials in one clean card: Ayrshare status at the top, then one compact row per social
+ * showing whether Ayrshare can post to it, with a collapsible Login drawer to store username, email
+ * and password for reference.
  */
-export default function BrandAccounts({ workspace, brand, accounts, loaded, busy, onEditAccount, onSignUp, onAlreadyCreated, onRemoveAccount, onAddSocial, onNavigate, addHint, warnings, request }: Props) {
+export default function BrandAccounts({ workspace, brand, accounts, loaded, busy, onSaveLogin, onNavigate }: Props) {
   const ayrshare = useAyrshare();
   const statuses = useBrandStatuses(workspace, brand.id);
   const [pageNote, setPageNote] = useState('');
-  const [opening, setOpening] = useState<Record<string, boolean>>({});
-  const openingNow = useRef(new Set<string>());
   const [open, setOpen] = useState<Record<string, boolean>>({});
-  /** A password reset waiting for Nate to say it worked, per profile. */
-  const [resetting, setResetting] = useState<Record<string, boolean>>({});
-  const rows = useRef<Record<string, HTMLLIElement | null>>({});
-  const missing = PLATFORMS.filter((platform) => !accounts.some((account) => account.platform === platform.id));
+  const [editing, setEditing] = useState<Partial<Record<Platform, { handle: string; signupEmail: string }>>>({});
+  const [saving, setSaving] = useState<Partial<Record<Platform, boolean>>>({});
   const disabled = !loaded || busy;
 
-  /** The profile's public page, in a Social Space window signed in as the brand or in the default browser. */
-  async function viewProfile(account: Account, inBrowser: boolean) {
-    if (openingNow.current.has(account.id)) return;
-    openingNow.current.add(account.id);
-    setOpening((current) => ({ ...current, [account.id]: true }));
-    try { await openProfilePage({ platform: account.platform, brandId: brand.id, ...brandLogin(account), handle: account.handle, inBrowser }); }
-    catch (reason) { setPageNote(errorText(reason, `Could not open the ${getPlatform(account.platform).name} profile.`)); }
-    finally {
-      openingNow.current.delete(account.id);
-      setOpening((current) => ({ ...current, [account.id]: false }));
-    }
-  }
+  const accountOf = (platform: Platform): Account | undefined =>
+    accounts.find((item) => item.platform === platform && item.status === 'active')
+    ?? accounts.find((item) => item.platform === platform);
+
   async function link() {
     setPageNote('');
     try { await ayrshare.link(brand); setPageNote('The linking page is open. Links show up here a few seconds after you allow them.'); }
     catch (reason) { setPageNote(errorText(reason)); }
   }
-  async function reset(account: Account) {
+
+  async function openPublic(platform: Platform, handle: string) {
+    setPageNote('');
+    try { await openProfilePage(platform, handle); }
+    catch (reason) { setPageNote(errorText(reason, `Could not open the ${getPlatform(platform).name} profile.`)); }
+  }
+
+  function startEdit(platform: Platform, account: Account | undefined, linkedAs?: string) {
+    setEditing((current) => ({
+      ...current,
+      [platform]: {
+        handle: account?.handle || linkedAs || '',
+        signupEmail: account?.signupEmail || '',
+      },
+    }));
+  }
+
+  function stopEdit(platform: Platform) {
+    setEditing((current) => { const next = { ...current }; delete next[platform]; return next; });
+  }
+
+  async function saveEdit(event: FormEvent, platform: Platform, account: Account | undefined) {
+    event.preventDefault();
+    const draft = editing[platform];
+    if (!draft || !onSaveLogin || saving[platform]) return;
+    setSaving((current) => ({ ...current, [platform]: true }));
     setPageNote('');
     try {
-      await openPasswordReset({ platform: account.platform, brandId: brand.id, accountId: account.id, handle: account.handle, email: account.signupEmail ?? '' });
-      setResetting((current) => ({ ...current, [account.id]: true }));
-      setOpen((current) => ({ ...current, [account.id]: true }));
-    } catch (reason) { setPageNote(errorText(reason)); }
-  }
-  async function keepReset(account: Account) {
-    try { await saveResetPassword(account.id); setResetting((current) => ({ ...current, [account.id]: false })); setPageNote(`New ${getPlatform(account.platform).name} password saved.`); }
-    catch (reason) { setPageNote(errorText(reason)); }
-  }
-
-  // The brand page's chips ("Link Instagram") act here straight away.
-  const handled = useRef(0);
-  useEffect(() => {
-    if (!request || request.at === handled.current || !loaded) return;
-    handled.current = request.at;
-    const account = accounts.find((item) => item.platform === request.platform && item.status === 'active');
-    if (account) rows.current[account.id]?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
-    if (request.kind === 'link') void link();
-    else if (account) void viewProfile(account, false);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [request, loaded]);
-
-  /** The one button that moves a social on, from its status. */
-  function actionOf(status: SocialStatus, account: Account): (() => void) | undefined {
-    switch (status.action?.kind) {
-      case 'finish-signup': return onSignUp ? () => onSignUp(account) : undefined;
-      case 'own-login': return () => onEditAccount(account);
-      case 'connect-ayrshare': case 'x-keys': return onNavigate ? () => onNavigate('settings', 'ayrshare') : undefined;
-      case 'setup-posting': return () => void ayrshare.createProfile(brand).catch((reason) => setPageNote(errorText(reason)));
-      case 'link': return () => void link();
-      default: return undefined;
+      await onSaveLogin(platform, { accountId: account?.id, handle: normalizeHandle(draft.handle), signupEmail: draft.signupEmail.trim() });
+      stopEdit(platform);
+    } catch (reason) {
+      setPageNote(errorText(reason, 'Could not save login details.'));
+    } finally {
+      setSaving((current) => ({ ...current, [platform]: false }));
     }
   }
 
-  return <section className="card brand-accounts" aria-label={`${brand.name} profiles`}>
-    <div className="brand-accounts-head"><h3>Socials</h3><small>One line per social. Details has the sign-in.</small></div>
+  async function ensureLoginId(platform: Platform, account: Account | undefined, linkedAs?: string): Promise<string | undefined> {
+    if (account?.id) return account.id;
+    if (!onSaveLogin) return undefined;
+    return onSaveLogin(platform, { handle: normalizeHandle(linkedAs ?? ''), signupEmail: '' });
+  }
+
+  return <section className="card brand-accounts" aria-label={`${brand.name} socials`}>
+    <div className="brand-accounts-head"><h3>Socials</h3><small>Ayrshare manages linking and posting. Open Login on any row to view or save its username, email and password.</small></div>
     <BrandPosting brand={brand} statuses={statuses} disabled={disabled} onNavigate={onNavigate}/>
     {pageNote && <div className="notice conn-notice" role="status"><span>{pageNote}</span><button type="button" className="icon-button" aria-label="Dismiss" onClick={() => setPageNote('')}>×</button></div>}
-    <ul className="social-rows">{accounts.map((account) => {
-      const name = getPlatform(account.platform).name;
-      const live = account.status === 'active';
-      const status = statuses.find((item) => item.platform === account.platform && item.account?.id === account.id)
-        ?? statuses.find((item) => item.platform === account.platform)!;
-      const run = status ? actionOf(status, account) : undefined;
-      // Rows only repeat the brand-wide Ayrshare steps on the panel above, so they keep them quiet.
-      const brandWide = status?.kind === 'no-ayrshare' || status?.kind === 'no-brand-profile';
-      const expanded = Boolean(open[account.id]);
-      const extra = warnings?.(account) ?? [];
-      const tone = status?.tone ?? 'muted';
-      return <li key={account.id} ref={(element) => { rows.current[account.id] = element; }} className={`social-row tone-${tone === 'ready' ? 'ok' : tone}`} aria-label={`${name} profile`}>
+    <ul className="social-rows">{PLATFORMS.map(({ id: platform, name }) => {
+      const account = accountOf(platform);
+      const status = statuses.find((item) => item.platform === platform)!;
+      const expanded = Boolean(open[platform]);
+      const draft = editing[platform];
+      const shownHandle = status.linkedAs || account?.handle || '';
+      const cleanHandle = normalizeHandle(shownHandle);
+      const subtitle = cleanHandle ? (platform === 'youtube' || platform === 'facebook' ? cleanHandle : `@${cleanHandle}`) : '';
+      const tone = status.tone === 'ready' ? 'ok' : status.tone;
+      const rowAction = status.kind === 'relink'
+        ? <button type="button" className="primary-button small-button" disabled={disabled} onClick={() => void link()}>{status.action?.label ?? `Link ${name} again`}</button>
+        : status.kind === 'no-x-keys' && onNavigate
+          ? <button type="button" className="primary-button small-button" disabled={disabled} onClick={() => onNavigate('settings', 'ayrshare')}>Add X app keys</button>
+          : null;
+      const showNote = status.kind === 'relink' || status.kind === 'no-x-keys';
+      return <li key={platform} className={`social-row tone-${tone}`} aria-label={`${name} social`}>
         <div className="social-row-main">
-          <BrandMark platform={account.platform}/>
+          <BrandMark platform={platform}/>
           <div className="social-row-title">
             <strong>{name}</strong>
-            <small>{account.handle ? `@${normalizeHandle(account.handle)}` : 'No username yet'}</small>
+            {subtitle && <small>{subtitle}</small>}
           </div>
-          <span className="status-chip" title={status?.detail}>{tone === 'checking' ? <Loader2 size={12} className="spin"/> : <span className="dot"/>}{status?.label}</span>
+          <span className="status-chip" title={status.detail}>{tone === 'checking' ? <Loader2 size={12} className="spin"/> : <span className="dot"/>}{status.label}</span>
           <span className="social-row-actions">
-            {status?.action && run && !brandWide && <button type="button" className="primary-button small-button" disabled={disabled || opening[account.id]} onClick={run}>{status.action.label}</button>}
-            {live && account.handle && <button type="button" className="outline-button small-button" disabled={opening[account.id]} aria-label={`View ${name} profile`} title={`Opens @${normalizeHandle(account.handle)} on ${name} in a Social Space window signed in as ${brand.name}`} onClick={() => void viewProfile(account, false)}><AppWindow size={14}/> View</button>}
-            <button type="button" className="ghost-button small-button" aria-expanded={expanded} aria-label={`${name} details`} onClick={() => setOpen((current) => ({ ...current, [account.id]: !expanded }))}>Details <ChevronDown size={14} className={expanded ? 'flip' : ''}/></button>
+            {rowAction}
+            {cleanHandle && <button type="button" className="ghost-button small-button" aria-label={`Open ${name} profile`} title={`Open ${name} in your browser`} onClick={() => void openPublic(platform, cleanHandle)}><ExternalLink size={14}/> Open</button>}
+            <button type="button" className="ghost-button small-button" aria-expanded={expanded} aria-label={`${name} login`} onClick={() => setOpen((current) => ({ ...current, [platform]: !expanded }))}>Login <ChevronDown size={14} className={expanded ? 'flip' : ''}/></button>
           </span>
         </div>
-        {[status && !brandWide && status.kind !== 'ready' && status.tone !== 'checking' ? status.detail : '', ...extra].filter(Boolean).map((text) => <p key={text} className="social-row-note"><TriangleAlert size={12}/> {text}</p>)}
-        {resetting[account.id] && <div className="social-row-reset" role="status">
-          <span>Reset your {name} password in the window that opened (the email and a new password are filled in). Did it work?</span>
-          <button type="button" className="primary-button small-button" onClick={() => void keepReset(account)}><Check size={13}/> It worked, save it</button>
-          <button type="button" className="ghost-button small-button" onClick={() => setResetting((current) => ({ ...current, [account.id]: false }))}>Cancel</button>
-        </div>}
+        {showNote && <p className="social-row-note"><TriangleAlert size={12}/> {status.detail}</p>}
         {expanded && <div className="social-row-details">
-          <dl className="profile-signin" aria-label={`${name} sign-in`}>
-            {!sharesLogins(account.platform) && account.handle && <div><dt>Username</dt><dd><CopyValue value={account.handle} label={`${name} username`}/></dd></div>}
-            <div><dt>Email</dt><dd><CopyValue value={account.signupEmail ?? ''} label={`${name} email`}/></dd></div>
-            <div><dt>{account.platform === 'youtube' ? 'Google password' : 'Password'}</dt><dd><PasswordCell account={account}/></dd></div>
-          </dl>
-          {account.platform === 'youtube' && <p className="footnote">YouTube signs in with your Google account. The window only fills the password saved here, so if Google says it's wrong, change it here to your real Google password.</p>}
-          <div className="social-row-links">
-            {live && account.handle && <button type="button" className="ghost-button small-button" disabled={opening[account.id]} onClick={() => void viewProfile(account, true)}><ExternalLink size={14}/> Open in browser</button>}
-            {live && account.platform !== 'youtube' && account.platform !== 'x' && !wrongLogin(account) && <button type="button" className="ghost-button small-button" disabled={disabled} onClick={() => void reset(account)}><KeyRound size={14}/> Reset password</button>}
-            <button type="button" className="ghost-button small-button" disabled={disabled} onClick={() => onEditAccount(account)}><Pencil size={14}/> Edit details</button>
-            {!live && onAlreadyCreated && <button type="button" className="ghost-button small-button" disabled={disabled} aria-label="Mark it live" title="Made it on the social yourself? Mark it live" onClick={() => onAlreadyCreated(account)}><Check size={14}/> Mark it live</button>}
-            {!live && onRemoveAccount && <button type="button" className="ghost-button small-button danger-text" disabled={disabled} aria-label={`Delete ${name} profile`} onClick={() => onRemoveAccount(account)}><Trash2 size={14}/> Delete</button>}
-          </div>
+          {draft ? <form className="login-edit-form" onSubmit={(event) => void saveEdit(event, platform, account)}>
+            <div className="field-row">
+              <div><label htmlFor={`login-handle-${brand.id}-${platform}`}>Username</label><input id={`login-handle-${brand.id}-${platform}`} value={draft.handle} maxLength={120} placeholder="@username" onChange={(event) => setEditing((current) => ({ ...current, [platform]: { ...draft, handle: event.target.value } }))}/></div>
+              <div><label htmlFor={`login-email-${brand.id}-${platform}`}>Email</label><input id={`login-email-${brand.id}-${platform}`} type="email" value={draft.signupEmail} maxLength={320} placeholder="name@example.com" onChange={(event) => setEditing((current) => ({ ...current, [platform]: { ...draft, signupEmail: event.target.value } }))}/></div>
+            </div>
+            <div className="heading-buttons">
+              <button className="primary-button small-button" disabled={disabled || saving[platform]}>{saving[platform] ? 'Saving…' : 'Save login'}</button>
+              <button type="button" className="ghost-button small-button" disabled={saving[platform]} onClick={() => stopEdit(platform)}>Cancel</button>
+            </div>
+          </form> : <dl className="profile-signin" aria-label={`${name} login details`}>
+            <div><dt>Username</dt><dd><CopyValue value={account?.handle ?? ''} label={`${name} username`}/></dd></div>
+            <div><dt>Email</dt><dd><CopyValue value={account?.signupEmail ?? ''} label={`${name} email`}/></dd></div>
+            <div><dt>{platform === 'youtube' ? 'Google password' : 'Password'}</dt><dd><PasswordField id={account?.id} label={`${name} ${cleanHandle ? `@${cleanHandle}` : brand.name}`} ensureId={() => ensureLoginId(platform, account, status.linkedAs)}/></dd></div>
+          </dl>}
+          {!draft && onSaveLogin && <div className="social-row-links">
+            <button type="button" className="ghost-button small-button" disabled={disabled} onClick={() => startEdit(platform, account, status.linkedAs)}><Pencil size={14}/> Edit username & email</button>
+          </div>}
+          <p className="footnote">Stored on this PC for your reference. Ayrshare manages linking and posting.</p>
         </div>}
       </li>;
     })}</ul>
-    {onAddSocial && missing.length > 0 && <div className="add-socials">{missing.map((platform) => <button type="button" key={platform.id} className="outline-button small-button" disabled={disabled} title={addHint?.(platform.id) || (platform.id === 'x' ? 'Open X sign-up and enter details yourself.' : `Opens ${platform.name} sign-up with ${brand.name}'s details filled in.`)} onClick={() => onAddSocial(platform.id)}>
-      <Plus size={14}/> Add {platform.name}
-    </button>)}</div>}
   </section>;
 }

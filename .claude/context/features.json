@@ -3,96 +3,59 @@
     "id": "accounts",
     "menu": [
       "Brands",
+      "Sign-ins",
       "Videos",
       "Stories",
-      "Socials",
-      "Details",
-      "Sign up",
-      "Profile",
-      "Find your idea"
+      "Socials"
     ],
     "notes": [
-      "Brands is the top-nav entry: brand cards show linked socials, scheduled/ready/views and the next post; a brand page has tabs Videos, Stories, Schedule, Results and Socials (BrandAccounts, profiles, picture). There is no 'Add an existing account' since 0.40.0. Details, Sign up and Profile are the steps of the Create accounts wizard (CreateAccountWizard.tsx), whose sign-up pages are embedded by embedded.rs."
+      "Brands is the top-nav entry: brand cards show linked socials, scheduled/ready/views and the next post, and the Sign-ins tab holds every brand's stored usernames, emails and Credential Manager passwords with encrypted backup/restore and JSON export. New brand is a one-step modal (NewBrandModal.tsx) that auto-creates an Ayrshare profile when connected or accepts a pasted profile key. Each brand page has tabs Videos, Stories, Schedule, Results and Socials (BrandAccounts with Ayrshare linking status + collapsible Login vault per row, BrandPicture, and Delete brand). Since 0.41.0 the old Create accounts wizard, sign-up autofill, email inbox, AccountDrawer and Bio autofill card are gone."
     ],
     "paths": [
       "src/pages/AccountsPage.tsx",
-      "src/CreateAccountWizard.tsx",
-      "src/AccountDrawer.tsx",
+      "src/NewBrandModal.tsx",
       "src/brands.ts",
+      "src/brands.css",
       "src/SignIns.tsx",
-      "src-tauri/src/autofill.rs",
       "src-tauri/src/account_passwords.rs",
       "src-tauri/src/backup.rs",
       "src-tauri/src/lib.rs",
       "src/BrandAccounts.tsx",
-      "src/BrandProfiles.tsx",
-      "src/AccountCredentials.tsx",
-      "src/signupFlows.ts",
       "src/brandStatus.ts",
-      "src-tauri/src/embedded.rs",
       "src/BrandCard.tsx",
       "src/deletionSafety.ts",
       "src/profileService.ts",
+      "src/service.ts",
       "src/App.tsx",
-      "docs/signup-flows.md",
-      "src/IdeaSuggestionsModal.tsx",
-      "src/ideaSuggestions.css",
-      "src/useBrandIdeas.ts",
-      "src/assistant/brandIdeas.ts",
       "src/styles.css"
     ],
     "screens": [
       {
-        "name": "Find your idea",
-        "path": "src/IdeaSuggestionsModal.tsx"
+        "name": "New brand",
+        "path": "src/NewBrandModal.tsx"
       }
     ],
-    "summary": "Brands and their per-social profiles: create, sign up, autofill, passwords, and each brand's posting on Ayrshare",
+    "summary": "Brands, simplified Socials (status from Ayrshare + collapsible Login vault), Sign-ins vault with backup/export, and one-step brand creation",
     "terms": [
       "brand",
       "account",
       "profile",
-      "signup",
-      "password",
-      "autofill",
-      "setup"
-    ]
-  },
-  {
-    "id": "email",
-    "menu": [
-      "Sign-up email",
-      "Email inbox"
-    ],
-    "notes": [],
-    "paths": [
-      "src/InboxList.tsx",
-      "src/EmailSettings.tsx",
-      "src/GmailConnect.tsx",
-      "src/emailService.ts",
-      "src-tauri/src/email.rs",
-      "src-tauri/src/gmail_session.rs"
-    ],
-    "summary": "Read-only inbox for sign-up verification codes (pop-up during sign-up and in the wizard): IMAP or the user's Gmail sign-in",
-    "terms": [
-      "email",
-      "inbox",
-      "gmail",
-      "imap",
-      "code",
-      "verification"
+      "sign-ins",
+      "login",
+      "password"
     ]
   },
   {
     "id": "instagram",
     "notes": [
-      "Since 0.34.0 every brand's Instagram is a standalone account (own email, never the main Gmail). Since 0.39.0 it posts through Ayrshare: the brand links it on its Ayrshare profile (see the posting feature). The Meta API code is gone."
+      "Since 0.39.0 Instagram posts through Ayrshare on the brand's Ayrshare profile (see the posting feature). Since 0.41.0 the old sign-up autofill code is gone and linking is managed on Ayrshare."
     ],
     "paths": [
-      "src-tauri/src/autofill.rs",
-      "src/signupFlows.ts"
+      "src/BrandAccounts.tsx",
+      "src-tauri/src/ayrshare.rs",
+      "src/ayrsharePosting.ts"
     ],
-    "summary": "A brand's standalone Instagram account: sign-up and sign-in; posts go through Ayrshare",
+    "summary": "A brand's Instagram account: linked and posted through Ayrshare, with optional reference login stored locally",
     "terms": [
       "instagram",
       "reel"
@@ -101,13 +64,14 @@
   {
     "id": "facebook",
     "notes": [
-      "Since 0.34.0 (Nate, 2026-11-22) a brand's Facebook is its own standalone account with its own email and password (sign-up at facebook.com/r.php). Since 0.39.0 Reels go out through Ayrshare; the Page-token API code is gone."
+      "Since 0.39.0 Facebook Reels go out through Ayrshare on the brand's Ayrshare profile (see the posting feature). Since 0.41.0 the old sign-up autofill code is gone and linking is managed on Ayrshare."
     ],
     "paths": [
-      "src-tauri/src/autofill.rs",
-      "src/signupFlows.ts"
+      "src/BrandAccounts.tsx",
+      "src-tauri/src/ayrshare.rs",
+      "src/ayrsharePosting.ts"
     ],
-    "summary": "A brand's standalone Facebook account: sign-up and sign-in; Reels go through Ayrshare",
+    "summary": "A brand's Facebook account: linked and posted through Ayrshare, with optional reference login stored locally",
     "terms": [
       "facebook",
       "reel"
@@ -141,21 +105,19 @@
     "menu": [],
     "notes": [],
     "paths": [
-      "src/ProfileImageStudio.tsx",
       "src/imageAiService.ts",
       "src-tauri/src/grok_ai.rs",
       "src/BrandPicture.tsx",
       "src/brandImageService.ts",
       "src-tauri/src/brand_images.rs"
     ],
-    "summary": "Brand and profile pictures and YouTube banners: made and refined with xAI Grok Imagine (the Grok video source key), stored by hash under brand-images/",
+    "summary": "Brand avatar picture: made and refined with xAI Grok Imagine (the Grok video source key) or uploaded from disk, stored by hash under brand-images/",
     "terms": [
       "image",
       "picture",
       "avatar",
       "grok",
-      "xai",
-      "banner"
+      "xai"
     ]
   },
   {
@@ -195,6 +157,7 @@
       "src/useVideoIdeas.ts",
       "src/assistant/videoIdeas.ts",
       "src/videoIdeas.css",
+      "src/ideaSuggestions.css",
       "src/VideoSources.tsx",
       "src/useVideoGenerations.ts",
       "src/postDetails.ts",
@@ -246,9 +209,7 @@
     "paths": [
       "src/assistant/grokClient.ts",
       "src/assistant/AssistantPanel.tsx",
-      "src/assistant/suggest.ts",
-      "src/assistant/brandIdeas.ts",
-      "src/useBrandIdeas.ts",
+      "src/assistant/tools.ts",
       "src/assistant/postSuggest.ts",
       "src/pages/SettingsPage.tsx",
       "src-tauri/src/grok_ai.rs",
@@ -334,7 +295,7 @@
         "path": "src/pages/SettingsPage.tsx"
       }
     ],
-    "summary": "Settings page: Ayrshare (key, profiles, posts this month, posting times, AI label, X keys), Grok (video sources and the writing model), Look, then More (workspace name, sign-up email, partner review, shared accounts)",
+    "summary": "Settings page: Ayrshare (key, profiles, posts this month, posting times, AI label, X keys), Grok (video sources and the writing model), Look, then More (workspace name, partner review, shared accounts)",
     "terms": [
       "settings",
       "workspace"
@@ -351,8 +312,8 @@
       "Posting times"
     ],
     "notes": [
-      "Since 0.39.0 every post goes out through Ayrshare (ayrshare.rs, ayrshareService.ts, useAyrshare.tsx): one API key under Settings → Ayrshare (AyrshareSettings.tsx), one Ayrshare profile per brand (its key in Credential Manager as profile-<brandId>, Brand.ayrshare keeps refId/title), and the brand's socials linked on Ayrshare's page opened in the brand's window (posting.rs open_link_window fills each social's sign-in). X needs Nate's own X app keys (BYO since 2026-03-31).",
-      "The queue: postQueue.ts orders each brand's finished videos per social, and planSchedule puts them into the next free posting time (PostingSettings times, at most DAILY_LIMIT 3 a day per account, at most HORIZON_DAYS 21 ahead so Ayrshare's uploads stay). useAyrshare's auto-scheduler sends one at a time while the app is open; useFillSlots does the same on demand (Today, Calendar). Each brand's Schedule tab (BrandSchedule.tsx) shows its lanes. Video.scheduled holds each post's Ayrshare id and state; applyHistory (ayrsharePosting.ts) reads Ayrshare's history back as the truth."
+      "Since 0.39.0 every post goes out through Ayrshare (ayrshare.rs, ayrshareService.ts, useAyrshare.tsx): one API key under Settings → Ayrshare (AyrshareSettings.tsx), one Ayrshare profile per brand (its key in Credential Manager as profile-<brandId>, Brand.ayrshare keeps refId/title), and the brand's socials linked on Ayrshare's page opened in a clean per-brand isolated WebView2 window (posting.rs open_link_window, no autofill scripts). X needs Nate's own X app keys (BYO since 2026-03-31).",
+      "The queue: postQueue.ts orders each brand's finished videos per linked social on Ayrshare, and planSchedule puts them into the next free posting time (PostingSettings times, at most DAILY_LIMIT 3 a day per account, at most HORIZON_DAYS 21 ahead so Ayrshare's uploads stay). useAyrshare's auto-scheduler sends one at a time while the app is open; useFillSlots does the same on demand (Today, Calendar). Each brand's Schedule tab (BrandSchedule.tsx) shows its lanes. Video.scheduled holds each post's Ayrshare id and state; applyHistory (ayrsharePosting.ts) reads Ayrshare's history back as the truth."
     ],
     "paths": [
       "src-tauri/src/ayrshare.rs",
@@ -361,12 +322,9 @@
       "src/useAyrshare.tsx",
       "src/AyrshareSettings.tsx",
       "src/brandStatus.ts",
-      "src/brandWindowService.ts",
       "src-tauri/src/posting.rs",
-      "src-tauri/src/sign_in_state.rs",
       "src-tauri/src/browser.rs",
       "src/VideoLibrary.tsx",
-      "src-tauri/src/embedded.rs",
       "src/deletionSafety.ts",
       "src/postQueue.ts",
       "src/queue.css",
@@ -409,8 +367,7 @@
       "src/useTeamSync.ts",
       "src/teamSyncService.ts",
       "src/workspaceSync.ts",
-      "src-tauri/src/team_sync.rs",
-      "src-tauri/src/browser_sessions.rs"
+      "src-tauri/src/team_sync.rs"
     ],
     "summary": "Shared accounts: two copies of the app (Nate's and his partner's) share brands, accounts, secrets and sign-ins through encrypted Firestore",
     "terms": [

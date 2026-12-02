@@ -1,20 +1,20 @@
 import { useMemo } from 'react';
 import { getPlatform, PLATFORMS, type Account, type Platform, type Video, type Workspace } from './model';
-import { wrongLogin } from './brandWindowService';
 import type { BrandSocials } from './ayrshareService';
 import { useAyrshare } from './useAyrshare';
 
 /**
- * Where a brand stands on each social, worked out from the real data: whether its profile exists and, for
- * posting, what Ayrshare says (is Ayrshare connected, does the brand have its Ayrshare profile, is this social
- * linked on it). Every page reads this instead of writing its own guesses, so labels and next steps agree.
+ * Where a brand stands on each social, read directly from Ayrshare (is Ayrshare connected, does the
+ * brand have its Ayrshare profile, is this social linked on it). Stored logins (username, email, password)
+ * are kept purely for reference and never block posting.
  */
-export type SocialKind = 'no-profile' | 'not-created' | 'main-login' | 'checking' | 'no-ayrshare' | 'no-brand-profile' | 'not-linked' | 'relink' | 'no-x-keys' | 'ready';
+export type SocialKind = 'checking' | 'no-ayrshare' | 'no-brand-profile' | 'not-linked' | 'relink' | 'no-x-keys' | 'ready';
 export type Tone = 'ok' | 'ready' | 'todo' | 'problem' | 'muted' | 'checking';
 /** connect-ayrshare: Settings → Ayrshare. setup-posting: make the brand's Ayrshare profile. link: open the linking page. x-keys: Settings → Ayrshare. */
-export type SocialAction = 'create' | 'finish-signup' | 'own-login' | 'connect-ayrshare' | 'setup-posting' | 'link' | 'x-keys';
+export type SocialAction = 'connect-ayrshare' | 'setup-posting' | 'link' | 'x-keys';
 export type SocialStatus = {
   platform: Platform;
+  /** Optional stored login record for this brand + platform (username, email, password vault). */
   account?: Account;
   kind: SocialKind;
   tone: Tone;
@@ -40,9 +40,6 @@ export function socialStatus(workspace: Workspace, brandId: string, platform: Pl
   const account = workspace.accounts.find((item) => item.brandId === brandId && item.platform === platform && item.status === 'active')
     ?? workspace.accounts.find((item) => item.brandId === brandId && item.platform === platform);
   const base = { platform, account };
-  if (!account) return { ...base, kind: 'no-profile', tone: 'muted', label: 'No profile', detail: `This brand has no ${name} profile.`, action: { kind: 'create', label: `Create ${name} profile`, short: 'Create' }, canPost: false };
-  if (account.status !== 'active') return { ...base, kind: 'not-created', tone: 'todo', label: 'Not created yet', detail: `Saved here, but the ${name} account isn't made yet.`, action: { kind: 'finish-signup', label: 'Finish sign-up', short: 'Sign up' }, canPost: false };
-  if (wrongLogin(account)) return { ...base, kind: 'main-login', tone: 'problem', label: 'Uses main Gmail', detail: `${name} needs the brand's own email, but this profile is saved with your main Gmail.`, action: { kind: 'own-login', label: 'Give it its own login', short: 'Fix login' }, canPost: false };
   const ayrshare = inputs.ayrshare;
   if (!ayrshare) return { ...base, kind: 'checking', tone: 'checking', label: 'Checking…', detail: 'Checking Ayrshare.', canPost: false };
   if (!ayrshare.connected) return { ...base, kind: 'no-ayrshare', tone: 'todo', label: 'Ayrshare not connected', detail: 'Posting goes through Ayrshare. Connect it under Settings → Ayrshare.', action: { kind: 'connect-ayrshare', label: 'Connect Ayrshare', short: 'Connect' }, canPost: false };
@@ -51,7 +48,8 @@ export function socialStatus(workspace: Workspace, brandId: string, platform: Pl
   if (socials === null) return { ...base, kind: 'checking', tone: 'problem', label: 'Couldn\'t check', detail: 'Ayrshare could not be asked which socials are linked. Check again in a moment.', canPost: false };
   if (!socials.hasProfile) return { ...base, kind: 'no-brand-profile', tone: 'todo', label: 'Posting not set up', detail: 'The brand needs its Ayrshare profile, where its socials are linked.', action: { kind: 'setup-posting', label: 'Set up posting', short: 'Set up' }, canPost: false };
   const linked = socials.linked.find((item) => item.platform === platform);
-  if (!linked) return { ...base, kind: 'not-linked', tone: 'todo', label: 'Not linked', detail: `Link ${account.handle ? `@${account.handle.replace(/^@/, '')}` : `the brand's ${name}`} on Ayrshare so posts can go there.`, action: { kind: 'link', label: `Link ${name}`, short: 'Link' }, canPost: false };
+  // Unlinked socials stay quiet (muted) so skipping a platform like X or Facebook never nags.
+  if (!linked) return { ...base, kind: 'not-linked', tone: 'muted', label: 'Not linked', detail: `Not linked on Ayrshare. Use Link socials if you want to post to ${name}.`, action: { kind: 'link', label: `Link ${name}`, short: 'Link' }, canPost: false };
   const as = linked.name ? ` as ${platform === 'youtube' || platform === 'facebook' ? linked.name : `@${linked.name.replace(/^@/, '')}`}` : '';
   if (platform === 'x' && !ayrshare.xKeys) return { ...base, kind: 'no-x-keys', tone: 'todo', label: 'Needs X app keys', detail: 'X takes posts only with your own X app\'s API key and secret (X bills about 2¢ a post). Add them under Settings → Ayrshare.', action: { kind: 'x-keys', label: 'Add X app keys', short: 'Add keys' }, canPost: false, linkedAs: linked.name };
   if (linked.refresh) return { ...base, kind: 'relink', tone: 'problem', label: 'Link again', detail: `Linked${as}, but ${name} wants the link renewed soon. Link it again.`, action: { kind: 'link', label: `Link ${name} again`, short: 'Relink' }, canPost: true, linkedAs: linked.name };
@@ -62,35 +60,38 @@ export function socialStatus(workspace: Workspace, brandId: string, platform: Pl
 export function brandStatuses(workspace: Workspace, brandId: string, inputs: StatusInputs = {}): SocialStatus[] {
   return PLATFORMS.map(({ id }) => socialStatus(workspace, brandId, id, inputs));
 }
-/** Only the socials the brand has a profile on (planned or live). */
-export const withProfile = (statuses: SocialStatus[]) => statuses.filter((status) => status.kind !== 'no-profile');
 
-/** Socials that need something done before posts can go there. */
+/** Socials currently linked on Ayrshare (ready, needing relink, or X linked without X app keys). */
+export const linkedStatuses = (statuses: SocialStatus[]) =>
+  statuses.filter((status) => status.canPost || status.kind === 'no-x-keys');
+
+/** Socials that have a real problem needing attention (never unlinked socials you chose to skip). */
 export const needsAttention = (status: SocialStatus) => status.kind !== 'ready' && (status.tone === 'todo' || status.tone === 'problem');
 
 /** A word or two for a small chip. */
 export function chipLabel(status: SocialStatus): string {
   switch (status.kind) {
     case 'ready': return 'Ready';
-    case 'no-profile': return 'Not added';
+    case 'not-linked': return 'Not linked';
     case 'checking': return status.tone === 'problem' ? 'Not checked' : '…';
     case 'no-ayrshare': return 'No Ayrshare';
     default: return status.action?.short ?? status.label;
   }
 }
-/** A one-line summary of a brand, e.g. "Ready on 3 of 4 · Instagram: not linked". */
+
+/** A one-line summary of a brand, e.g. "Ready on 3 socials" or "Set up posting". */
 export function brandSummary(statuses: SocialStatus[]): { tone: Tone; text: string; short: string } {
-  const own = withProfile(statuses);
-  if (own.length === 0) return { tone: 'muted', text: 'No profiles yet', short: 'No profiles yet' };
-  if (own.some((status) => status.kind === 'no-ayrshare')) return { tone: 'todo', text: 'Connect Ayrshare under Settings to post', short: 'Connect Ayrshare to post' };
-  if (own.some((status) => status.kind === 'no-brand-profile')) return { tone: 'todo', text: 'Set up posting: the brand needs its Ayrshare profile', short: 'Set up posting' };
-  const ready = own.filter((status) => status.canPost).length;
-  const blocking = own.filter((status) => !status.canPost && status.kind !== 'checking');
-  const checking = own.some((status) => status.kind === 'checking' && status.tone === 'checking');
-  if (blocking.length === 0) return { tone: checking ? 'checking' : 'ok', text: checking ? `Ready on ${ready} of ${own.length} · checking…` : `Ready to post on all ${own.length}`, short: checking ? 'Checking…' : `Ready on all ${own.length}` };
-  const first = blocking[0];
-  const more = blocking.length > 1 ? ` +${blocking.length - 1} more` : '';
-  return { tone: blocking.some((status) => status.tone === 'problem') ? 'problem' : 'todo', text: `Ready on ${ready} of ${own.length} · ${getPlatform(first.platform).name}: ${first.label.toLowerCase()}${more}`, short: `Ready on ${ready} of ${own.length} · ${blocking.length} to fix` };
+  if (statuses.some((status) => status.kind === 'no-ayrshare')) return { tone: 'todo', text: 'Connect Ayrshare under Settings to post', short: 'Connect Ayrshare to post' };
+  if (statuses.some((status) => status.kind === 'no-brand-profile')) return { tone: 'todo', text: 'Set up posting: the brand needs its Ayrshare profile', short: 'Set up posting' };
+  if (statuses.every((status) => status.kind === 'checking' && status.tone === 'checking')) return { tone: 'checking', text: 'Checking Ayrshare…', short: 'Checking…' };
+  const linked = linkedStatuses(statuses);
+  const ready = linked.filter((status) => status.canPost).length;
+  const attention = statuses.filter(needsAttention);
+  if (linked.length === 0) return { tone: 'muted', text: 'No socials linked yet', short: 'No socials linked' };
+  if (attention.length === 0) return { tone: 'ok', text: `Ready to post on ${ready} ${ready === 1 ? 'social' : 'socials'}`, short: `Ready on ${ready}` };
+  const first = attention[0];
+  const more = attention.length > 1 ? ` +${attention.length - 1} more` : '';
+  return { tone: attention.some((status) => status.tone === 'problem') ? 'problem' : 'todo', text: `Ready on ${ready} of ${linked.length} · ${getPlatform(first.platform).name}: ${first.label.toLowerCase()}${more}`, short: `Ready on ${ready} of ${linked.length} · ${attention.length} to fix` };
 }
 
 /** How far one video is across the brand's socials. */
@@ -108,7 +109,7 @@ export function progressLabel(progress: VideoProgress, scheduled = 0): string {
     case 'failed': return 'Not made';
     case 'done': return progress.total === 1 ? 'Posted' : 'Posted everywhere';
     case 'partial': return `Posted on ${progress.posted.length} of ${progress.total}`;
-    default: return !progress.total ? 'No socials yet' : scheduled ? 'Scheduled' : 'Waiting in queue';
+    default: return !progress.total ? 'No socials linked' : scheduled ? 'Scheduled' : 'Waiting in queue';
   }
 }
 

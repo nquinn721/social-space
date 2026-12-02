@@ -84,7 +84,7 @@ describe('queue order', () => {
 });
 
 describe('queue lanes', () => {
-  it('shows what is scheduled, failed and waiting on each social with a profile', () => {
+  it('shows what is scheduled, failed and waiting on each linked social', () => {
     const booked = video({ scheduled: { tiktok: { id: 'p', at: at(1, 9), state: 'scheduled' } } });
     const failed = video({ scheduled: { tiktok: { id: 'q', at: at(0, 18), state: 'failed', error: 'Too long' } } });
     const waiting = video();
@@ -94,7 +94,7 @@ describe('queue lanes', () => {
     expect(tiktok.failed.map((item) => item.id)).toEqual([failed.id]);
     expect(tiktok.waiting.map((item) => item.id)).toEqual([waiting.id]);
     expect(tiktok.lastAt).toBe(at(1, 13));
-    expect(lanes.find((lane) => lane.platform === 'x')!.waiting).toHaveLength(3);
+    expect(lanes.find((lane) => lane.platform === 'x')).toBeUndefined();
     expect(dayStart(NOW)).toBe(at(0, 0));
   });
 });

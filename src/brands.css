@@ -215,3 +215,12 @@
 .brand-posting-line svg { flex: none; margin-top: 2px; }
 .brand-posting .heading-buttons { margin: 0; }
 .brand-posting .inline-add input { flex: 1; min-width: 220px; }
+.login-edit-form { display: grid; gap: 10px; max-width: 560px; }
+.login-edit-form .field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.sign-ins-edit-row input { width: 100%; min-width: 0; }
+.new-brand-modal { width: min(460px, 100%); display: grid; gap: 12px; }
+.new-brand-modal .modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.new-brand-modal .modal-head h2 { margin: 0; font-size: 18px; }
+.new-brand-modal .modal-head p { margin: 4px 0 0; font-size: 13px; color: var(--text-3); }
+.new-brand-modal .modal-body { display: grid; gap: 10px; }
+.new-brand-modal .modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }

@@ -1,7 +1,5 @@
 import { hasUpdate, HeaderUpdateButton, UpdateBanner, updateNavLabel, UpdatesPage, useAppUpdates } from './AppUpdates';
-import CreateAccountWizard, { type WizardPrefill } from './CreateAccountWizard';
-import AccountDrawer from './AccountDrawer';
-import { pictureFileFor } from './brandImageService';
+import NewBrandModal from './NewBrandModal';
 import AssistantPanel from './assistant/AssistantPanel';
 import TodayPage from './pages/TodayPage';
 import AccountsPage from './pages/AccountsPage';
@@ -18,10 +16,10 @@ import { AyrshareStatusPill, CommentCount } from './SidebarStatus';
 import { prepareProfileRemoval, removedProfileIds } from './deletionSafety';
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, BarChart3, Bot, CalendarDays, Check, ChevronRight, MessageCircle, RotateCw, Settings2, Sun, UsersRound, X as Close } from 'lucide-react';
-import { EMPTY_WORKSPACE, getPlatform, PLATFORMS, type Account, type Brand, type Platform, type PlatformAction, type View, type Workspace } from './model';
-import { loginText, renamedProfile } from './brands';
+import { EMPTY_WORKSPACE, type Account, type Brand, type View, type Workspace } from './model';
+import { renamedProfile } from './brands';
 import appIcon from './assets/app-icon.png';
-import { loadWorkspace, openPlatformAction, saveWorkspace } from './service';
+import { loadWorkspace, saveWorkspace } from './service';
 import { initialOf } from './ui';
 import { PartnerReviewProvider, usePartnerReview } from './usePartnerReview';
 import { useTeamSync } from './useTeamSync';
@@ -35,7 +33,6 @@ const TITLES: Record<View, string> = { today: 'Today', brands: 'Brands', calenda
 export type BrandTab = 'content' | 'series' | 'schedule' | 'results' | 'accounts';
 /** Which brand page is open, and on which tab. */
 export type OpenBrand = { id: string; tab: BrandTab } | null;
-type Wizard = { platforms: Platform[]; prefill?: WizardPrefill; resume?: Account[] };
 
 function App() {
   const [view, setView] = useState<View>('today');
@@ -48,13 +45,10 @@ function App() {
   const showError = (text: string) => { setMessageIsError(true); setMessage(text); };
   // Confetti when a success message says something went out or came to life.
   useEffect(() => { if (message && !messageIsError && isCelebration(message)) celebrate(); }, [message, messageIsError]);
-  const [showAccount, setShowAccount] = useState(false);
-  const [editingAccount, setEditingAccount] = useState<Account | null>(null);
+  const [creatingBrand, setCreatingBrand] = useState(false);
   const [businessName, setBusinessName] = useState('');
   const [assistantOpen, setAssistantOpen] = useState(false);
-  const [wizard, setWizard] = useState<Wizard | null>(null);
   const [openBrand, setOpenBrand] = useState<OpenBrand>(null);
-  // Brands opens on its first tab; the count remounts it.
   const [brandsStart, setBrandsStart] = useState<{ tab: 'brands' | 'sign-ins'; count: number }>({ tab: 'brands', count: 0 });
   const updates = useAppUpdates();
   const updatesManaged = Boolean(updates.managedBy);
@@ -108,31 +102,23 @@ function App() {
     if (!loaded) throw new Error('The workspace has not loaded yet.');
     return commit(next);
   }
-  async function saveWizardAccount(account: Account) {
+  async function saveBrand(brand: Brand) {
     const current = workspaceRef.current;
-    const exists = current.accounts.some((item) => item.id === account.id);
-    await saveFromAssistant({ ...current, accounts: exists ? current.accounts.map((item) => item.id === account.id ? account : item) : [...current.accounts, account] });
-  }
-  async function launch(platform: Platform, action: PlatformAction) {
-    if (busy) return;
-    setBusy(true); setMessage('');
-    try { await openPlatformAction(platform, action); }
-    catch { showError('Could not open the platform page. Please try again.'); }
-    finally { setBusy(false); }
+    return persist({ ...current, brands: [...current.brands, brand] }, `Created ${brand.name}.`);
   }
   async function saveAccount(account: Account) {
     const exists = workspace.accounts.some((item) => item.id === account.id);
     const accounts = exists ? workspace.accounts.map((item) => item.id === account.id ? account : item) : [...workspace.accounts, account];
     const channels = workspace.channels.map((channel) => channel.accountId === account.id && channel.platform !== account.platform ? { ...channel, accountId: null } : channel);
-    if (await persist({ ...workspace, accounts, channels }, exists ? 'Account details saved.' : 'Account added to your workspace.')) { setShowAccount(false); setEditingAccount(null); }
+    await persist({ ...workspace, accounts, channels }, 'Login details saved.');
   }
   async function renameBrand(brand: Brand, name: string) {
     const old = brand.name;
     const accounts = workspace.accounts.map((account) => account.brandId === brand.id
       ? renamedProfile(account, old, name) : account);
-    return persist({ ...workspace, brands: workspace.brands.map((item) => item.id === brand.id ? { ...item, name } : item), accounts }, `Renamed ${old} to ${name}. To change a username on a social, open that profile and use Fill profile.`);
+    return persist({ ...workspace, brands: workspace.brands.map((item) => item.id === brand.id ? { ...item, name } : item), accounts }, `Renamed ${old} to ${name}.`);
   }
-  /** Asks first, then cancels the profiles' posts still scheduled in Ayrshare before removing their local details. */
+  /** Asks first, then cancels the brand's posts still scheduled in Ayrshare before removing its local details. */
   async function prepareRemoval(current: Workspace, ids: Set<string>, description: string): Promise<number | null> {
     return prepareProfileRemoval(current, ids, description, {
       hasPassword: (id) => isTauri() ? hasAccountPassword(id) : Promise.resolve(false),
@@ -149,56 +135,21 @@ function App() {
       const current = workspaceRef.current;
       const profiles = current.accounts.filter((account) => account.brandId === brand.id);
       const ids = new Set(profiles.map((account) => account.id));
-      const prepared = await prepareRemoval(current, ids, `Remove ${brand.name}, its profiles, linked channels, videos and series from Social Space? Video files remain on this PC.`);
+      const prepared = await prepareRemoval(current, ids, `Remove ${brand.name}, its saved logins, videos and series from Social Space? Video files remain on this PC.`);
       if (prepared === null) return;
       canceled = prepared;
       const saved = await commit({ ...current, brands: current.brands.filter((item) => item.id !== brand.id), accounts: current.accounts.filter((account) => !ids.has(account.id)), categories: (current.categories ?? []).filter((category) => category.brandId !== brand.id), videos: (current.videos ?? []).filter((video) => video.brandId !== brand.id), series: (current.series ?? []).filter((series) => series.brandId !== brand.id), channels: current.channels.filter((channel) => !channel.accountId || !ids.has(channel.accountId)) });
       const removedIds = removedProfileIds(ids, saved, workspaceRef.current);
       const results = isTauri() ? await Promise.allSettled(removedIds.map((id) => deleteAccountPassword(id))) : [];
+      setOpenBrand((currentOpen) => currentOpen?.id === brand.id ? null : currentOpen);
       if (results.some((result) => result.status === 'rejected')) showError('Brand removed, but some saved passwords could not be removed from Windows Credential Manager.');
-      else if (removedIds.length !== ids.size) showError('Some profiles changed while removing the brand, so their saved passwords were kept. Review the workspace.');
+      else if (removedIds.length !== ids.size) showError('Some logins changed while removing the brand, so their saved passwords were kept. Review the workspace.');
       else showMessage(`Removed ${brand.name} from Social Space.`);
     } catch (reason) { showError(`${reason instanceof Error ? reason.message : 'Could not remove the brand.'}${canceled ? ` ${canceled} scheduled ${canceled === 1 ? 'post was' : 'posts were'} already cancelled in Ayrshare.` : ''}`); }
     finally { removingProfile.current = false; setBusy(false); }
   }
-  async function removeAccount(account: Account) {
-    if (removingProfile.current || busy || !loaded) return;
-    removingProfile.current = true; setBusy(true); setMessage('');
-    let canceled = 0;
-    try {
-      const current = workspaceRef.current;
-      const ids = new Set([account.id]);
-      const prepared = await prepareRemoval(current, ids, `Remove the ${getPlatform(account.platform).name} profile of ${account.label} and its linked channels from Social Space?`);
-      if (prepared === null) return;
-      canceled = prepared;
-      // Its posts on that social are gone from Ayrshare, so the videos wait again if the profile comes back.
-      const videos = (current.videos ?? []).map((video) => {
-        if (video.brandId !== account.brandId || video.scheduled?.[account.platform]?.state !== 'scheduled') return video;
-        const scheduled = { ...video.scheduled }; delete scheduled[account.platform];
-        return { ...video, scheduled };
-      });
-      const saved = await commit({ ...current, videos, accounts: current.accounts.filter((item) => item.id !== account.id), channels: current.channels.filter((channel) => channel.accountId !== account.id) });
-      if (!removedProfileIds(ids, saved, workspaceRef.current).length) {
-        showError('The profile changed while removing it, so its saved password was kept. Review the workspace.');
-        return;
-      }
-      setShowAccount(false); setEditingAccount(null);
-      const password = isTauri() ? await Promise.allSettled([deleteAccountPassword(account.id)]) : [];
-      if (password.some((result) => result.status === 'rejected')) showError('Profile removed, but its saved password could not be removed from Windows Credential Manager.');
-      else showMessage(`Removed the ${getPlatform(account.platform).name} profile from Social Space.`);
-    } catch (reason) { showError(`${reason instanceof Error ? reason.message : 'Could not remove the profile.'}${canceled ? ` ${canceled} scheduled ${canceled === 1 ? 'post was' : 'posts were'} already cancelled in Ayrshare.` : ''}`); }
-    finally { removingProfile.current = false; setBusy(false); }
-  }
-  const editAccount = (account: Account) => { setEditingAccount(account); setShowAccount(true); };
-  const createAccounts = (platforms?: Platform[], prefill?: WizardPrefill) => setWizard({ platforms: platforms ?? PLATFORMS.map((item) => item.id), prefill });
-  /** Goes straight to the sign-up pages of accounts that are saved but not created yet. */
-  async function alreadyCreated(account: Account) {
-    const live = { ...account, status: 'active' as const };
-    if (await persist({ ...workspace, accounts: workspace.accounts.map((item) => item.id === account.id ? live : item) }, `Marked ${account.label} on ${getPlatform(account.platform).name} as live. Check the username and add its password.`)) editAccount(live);
-  }
   // Approved posts are saved straight away, even while another save is running.
   const review = usePartnerReview(workspace, loaded, async (next, success) => { await saveFromAssistant(next); showMessage(success); return true; });
-  const signUp = (accounts: Account[]) => { setShowAccount(false); setEditingAccount(null); setWizard({ platforms: accounts.map((item) => item.platform), resume: accounts }); };
   function navigate(next: View, section?: string) {
     setView(next);
     if (next !== 'brands') setOpenBrand(null);
@@ -206,7 +157,7 @@ function App() {
     if (section) window.setTimeout(() => document.getElementById(section)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 50);
     else document.documentElement.scrollTop = 0;
   }
-  const navButton = ({ id, label, icon: Icon }: NavItem) => <button key={id} className={`nav-item ${view === id ? 'selected' : ''}`} aria-current={view === id ? "page" : undefined} aria-label={label} title={label} onClick={() => { navigate(id); if (id === 'brands') setOpenBrand(null); }}>
+  const navButton = ({ id, label, icon: Icon }: NavItem) => <button key={id} className={`nav-item ${view === id ? 'selected' : ''}`} aria-current={view === id ? 'page' : undefined} aria-label={label} title={label} onClick={() => { navigate(id); if (id === 'brands') setOpenBrand(null); }}>
     <Icon size={17} strokeWidth={1.9}/><span>{label}</span>{id === 'brands' && workspace.brands.length > 0 && <span className="nav-badge">{workspace.brands.length}</span>}{id === 'comments' && <CommentCount/>}{id === 'updates' && updateWaiting && <span className="update-dot" aria-hidden="true"/>}
   </button>;
 
@@ -233,8 +184,8 @@ function App() {
       <div className="page-content">
         {view !== 'updates' && <UpdateBanner updates={updates} onOpen={() => navigate('updates')}/>}
         {message && <div role={messageIsError ? 'alert' : 'status'} className={messageIsError ? 'notice notice-error' : 'notice'}>{messageIsError ? <AlertTriangle size={16}/> : <Check size={16}/>}{message}<button onClick={() => setMessage('')} aria-label="Dismiss message"><Close size={16}/></button></div>}
-        {view === 'today' && <TodayPage workspace={workspace} loaded={loaded} onNavigate={navigate} onOpenBrand={(id, tab = 'content') => { setOpenBrand({ id, tab }); setView('brands'); }} onNewBrand={() => createAccounts()}/>}
-        {view === 'brands' && <AccountsPage key={brandsStart.count} startTab={brandsStart.tab} workspace={workspace} loaded={loaded} busy={busy} openBrand={openBrand} onOpenBrand={setOpenBrand} onSave={persist} onEditAccount={editAccount} onCreateAccounts={createAccounts} onSignUp={signUp} onAlreadyCreated={(account) => void alreadyCreated(account)} onOpen={launch} onRestore={persist} onRemoveAccount={(account) => void removeAccount(account)} onRemoveBrand={(brand) => void removeBrand(brand)} onRenameBrand={renameBrand} onNavigate={navigate}/>}
+        {view === 'today' && <TodayPage workspace={workspace} loaded={loaded} onNavigate={navigate} onOpenBrand={(id, tab = 'content') => { setOpenBrand({ id, tab }); setView('brands'); }} onNewBrand={() => setCreatingBrand(true)}/>}
+        {view === 'brands' && <AccountsPage key={brandsStart.count} startTab={brandsStart.tab} workspace={workspace} loaded={loaded} busy={busy} openBrand={openBrand} onOpenBrand={setOpenBrand} onSave={persist} onSaveAccount={saveAccount} onNewBrand={() => setCreatingBrand(true)} onRestore={persist} onRemoveBrand={(brand) => void removeBrand(brand)} onRenameBrand={renameBrand} onNavigate={navigate}/>}
         {view === 'calendar' && <CalendarPage workspace={workspace} loaded={loaded} busy={busy} onSave={persist} onOpenBrand={(id, tab = 'content') => { setOpenBrand({ id, tab }); setView('brands'); }} onOpenSettings={() => navigate('settings', 'ayrshare')}/>}
         {view === 'results' && <ResultsPage workspace={workspace} onOpenSettings={() => navigate('settings', 'ayrshare')}/>}
         {view === 'comments' && <CommentsPage workspace={workspace} onOpenSettings={() => navigate('settings', 'ayrshare')}/>}
@@ -244,8 +195,7 @@ function App() {
     </main>
     {assistantOpen ? <AssistantPanel onClose={() => setAssistantOpen(false)} context={{ getWorkspace: () => workspaceRef.current, saveWorkspace: saveFromAssistant, navigate: setView }}/>
       : <button className="assistant-toggle" onClick={() => setAssistantOpen(true)}><Bot size={17}/> Ask assistant</button>}
-    {wizard && <CreateAccountWizard initialPlatforms={wizard.platforms} prefill={wizard.prefill} resume={wizard.resume} existing={workspace.accounts} onSave={saveWizardAccount} onClose={() => setWizard(null)}/>}
-    {showAccount && <AccountDrawer account={editingAccount} busy={busy} onClose={() => { setShowAccount(false); setEditingAccount(null); }} onSave={saveAccount} onRemove={removeAccount} onSignUp={(account) => signUp([account])} loginNote={editingAccount ? loginText(editingAccount, workspace) : undefined} pictureFile={editingAccount ? pictureFileFor(editingAccount, workspace.brands.find((brand) => brand.id === editingAccount.brandId)) : undefined}/>}
+    {creatingBrand && <NewBrandModal busy={busy} onSaveBrand={saveBrand} onCreated={(brand, note) => { setCreatingBrand(false); if (note) showMessage(note); setView('brands'); setOpenBrand({ id: brand.id, tab: 'accounts' }); }} onClose={() => setCreatingBrand(false)}/>}
   </div></PartnerReviewProvider></ResultsProvider></AyrshareProvider>;
 }
 export default App;

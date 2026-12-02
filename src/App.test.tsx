@@ -10,7 +10,6 @@ import type { Workspace } from './model';
 vi.mock('./service', () => ({
   loadWorkspace: vi.fn(),
   saveWorkspace: vi.fn(),
-  openPlatformAction: vi.fn(),
   openKling: vi.fn(),
 }));
 
@@ -63,6 +62,11 @@ describe('workspace account management', () => {
     expect(service.saveWorkspace).toHaveBeenCalledWith(expect.objectContaining({ businessName: 'Bunny LLC', brands }));
     await user.click(screen.getByRole('button', { name: 'Brands' }));
     expect(screen.getByRole('button', { name: 'Open Bunny' })).toHaveTextContent('No socials linked yet');
+    await user.click(screen.getAllByRole('button', { name: 'New brand' })[0]);
+    const dialog = screen.getByRole('dialog', { name: 'New brand' });
+    await user.type(within(dialog).getByLabelText('Brand name'), 'Cozy Cats');
+    await user.click(within(dialog).getByRole('button', { name: 'Create brand' }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Cozy Cats' })).toBeInTheDocument());
   });
 
   it('keeps account and settings saves disabled when loading fails', async () => {

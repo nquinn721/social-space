@@ -117,12 +117,64 @@ pub fn reveal_brand_image(app: AppHandle, file: String) -> Result<(), String> {
         .map_err(|_| "Could not open File Explorer.".to_string())
 }
 
+const MAX_IMAGE_BYTES: u64 = 8 * 1024 * 1024;
+
+fn image_mime(path: &Path) -> Option<&'static str> {
+    match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "webp" => Some("image/webp"),
+        _ => None,
+    }
+}
+
+fn read_image(path: &str) -> Result<(&'static str, Vec<u8>), String> {
+    let path = Path::new(path);
+    let mime = image_mime(path).ok_or("Use a PNG, JPG, or WebP image.")?;
+    let size = std::fs::metadata(path)
+        .map_err(|_| "Could not find that image. Choose it again.")?
+        .len();
+    if size == 0 || size > MAX_IMAGE_BYTES {
+        return Err("Images must be smaller than 8 MB.".into());
+    }
+    let bytes = std::fs::read(path).map_err(|_| "Could not read that image.")?;
+    Ok((mime, bytes))
+}
+
+#[tauri::command]
+pub async fn choose_image_file() -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        rfd::FileDialog::new()
+            .set_title("Choose a brand picture")
+            .add_filter("Image", &["png", "jpg", "jpeg", "webp"])
+            .pick_file()
+            .map(|path| path.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|_| "Could not open the file picker.".into())
+}
+
+/// Returns a data URL for previewing a chosen image file in the app.
+#[tauri::command]
+pub fn load_image_preview(path: String) -> Result<String, String> {
+    let (mime, bytes) = read_image(&path)?;
+    Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
 
     const JPG: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3];
+
+    #[test]
+    fn images_must_be_supported_types() {
+        assert_eq!(image_mime(Path::new("me.PNG")), Some("image/png"));
+        assert_eq!(image_mime(Path::new("me.jpeg")), Some("image/jpeg"));
+        assert_eq!(image_mime(Path::new("me.exe")), None);
+        assert!(read_image("/definitely/missing.png").is_err());
+    }
 
     #[test]
     fn names_are_content_hashes_of_jpg_or_png() {

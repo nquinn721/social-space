@@ -11,7 +11,7 @@
 
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::AppHandle;
 
@@ -381,22 +381,9 @@ pub async fn ayrshare_brand_socials(brand_id: String) -> Result<BrandSocials, St
     Ok(BrandSocials { has_profile: true, linked: linked_socials(&user) })
 }
 
-/// A brand login the linking window may fill when a social asks to sign in.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct LinkLogin {
-    pub(crate) platform: Platform,
-    pub(crate) account_id: String,
-    #[serde(default)]
-    pub(crate) handle: String,
-    #[serde(default)]
-    pub(crate) email: String,
-}
-
-/// Opens Ayrshare's linking page for the brand in the brand's own window, so each social's sign-in is
-/// the brand's account (filled from its saved login), never the main Google or another brand.
+/// Opens Ayrshare's linking page for the brand in a clean isolated window for that brand.
 #[tauri::command]
-pub async fn ayrshare_open_linking(app: AppHandle, brand_id: String, brand_name: String, logins: Vec<LinkLogin>) -> Result<(), String> {
+pub async fn ayrshare_open_linking(app: AppHandle, brand_id: String, brand_name: String) -> Result<(), String> {
     let profile = profile_key(&brand_id)?;
     let key = api_key()?;
     let body = json!({ "allowedSocial": NETWORKS, "instagramLinkMethod": "instagram" });
@@ -420,7 +407,7 @@ pub async fn ayrshare_open_linking(app: AppHandle, brand_id: String, brand_name:
         return Err("Ayrshare sent an invalid linking page.".into());
     }
     let title = brand_name.chars().take(80).collect::<String>();
-    crate::posting::open_link_window(&app, &brand_id, &title, url, logins)
+    crate::posting::open_link_window(&app, &brand_id, &title, url)
 }
 
 // ---------- posting ----------
@@ -503,7 +490,7 @@ pub(crate) fn check_post(body: &Value) -> Result<bool, String> {
 pub async fn ayrshare_post(brand_id: String, body: Value) -> Result<Value, String> {
     let to_x = check_post(&body)?;
     if to_x && x_keys()?.is_none() {
-        return Err("Posting to X through Ayrshare needs your X app's API key and secret. Add them under Settings → Posting.".into());
+        return Err("Posting to X through Ayrshare needs your X app's API key and secret. Add them under Settings → Ayrshare.".into());
     }
     let profile = profile_key(&brand_id)?;
     let key = api_key()?;

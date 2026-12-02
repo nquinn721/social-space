@@ -1,13 +1,12 @@
 import { PLATFORMS, type Platform, type PostingSettings, type Video, type Workspace } from './model';
-import type { SocialStatus } from './brandStatus';
+import { linkedStatuses, type SocialStatus } from './brandStatus';
 import { detailProblems } from './postDetails';
 import { isLocalVideo } from './videoFileService';
 
 /**
- * The post queue: every finished video of a brand waits its turn on each of the brand's socials, oldest
- * first (a series' parts in order), and goes to Ayrshare scheduled into the next free time slot: at most
- * DAILY_LIMIT a day on one account, at the times in PostingSettings. Everything here is worked out from the
- * workspace, whose post states come from Ayrshare.
+ * The post queue: every finished video of a brand waits its turn on each social linked on Ayrshare,
+ * oldest first (a series' parts in order), and goes to Ayrshare scheduled into the next free time slot:
+ * at most DAILY_LIMIT a day on one account, at the times in PostingSettings.
  */
 export const DAILY_LIMIT = 3;
 export const DEFAULT_POSTING: PostingSettings = { autoSchedule: true, times: ['09:00', '13:00', '18:00'] };
@@ -24,9 +23,16 @@ export function postingSettings(workspace: Workspace): PostingSettings {
 }
 export const isTime = (value: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 
-/** The socials a brand posts to (every social it has a profile on), in platform order. */
-export function brandSocials(workspace: Workspace, brandId: string): Platform[] {
-  return PLATFORMS.map((platform) => platform.id).filter((platform) => workspace.accounts.some((account) => account.brandId === brandId && account.platform === platform));
+/**
+ * The socials a brand posts to, in platform order: when Ayrshare statuses are given, uses the socials
+ * linked on Ayrshare; otherwise falls back to saved accounts or socials with video history.
+ */
+export function brandSocials(workspace: Workspace, brandId: string, statuses?: SocialStatus[]): Platform[] {
+  if (statuses) return linkedStatuses(statuses).map((status) => status.platform);
+  const videos = (workspace.videos ?? []).filter((video) => video.brandId === brandId);
+  return PLATFORMS.map((platform) => platform.id).filter((platform) =>
+    workspace.accounts.some((account) => account.brandId === brandId && account.platform === platform)
+    || videos.some((video) => video.posted.includes(platform) || Boolean(video.scheduled?.[platform])));
 }
 
 /** Local midnight of the day `now` falls in. */
@@ -53,7 +59,7 @@ export function isFailed(video: Video, platform: Platform): boolean {
 }
 const taken = (video: Video, platform: Platform) => video.posted.includes(platform) || isScheduled(video, platform) || isFailed(video, platform);
 
-/** Whether a video is finished and its post details fit every social of its brand. */
+/** Whether a video is finished and its post details fit the target socials. */
 export function readyToPost(video: Video, socials: Platform[]): boolean {
   return !video.generation && isLocalVideo(video.mediaSource) && detailProblems(video, socials).length === 0;
 }
@@ -77,10 +83,10 @@ export function queueOrder(videos: Video[]): Video[] {
  * What still has to be scheduled on one social of a brand, in posting order. A series part whose earlier
  * part isn't posted or scheduled there yet can't go, and neither can anything of that series after it.
  */
-export function waitingFor(workspace: Workspace, brandId: string, platform: Platform): Video[] {
-  const socials = brandSocials(workspace, brandId);
+export function waitingFor(workspace: Workspace, brandId: string, platform: Platform, socials?: Platform[]): Video[] {
+  const targets = socials ?? [platform];
   const videos = workspace.videos ?? [];
-  const waiting = queueOrder(videos.filter((video) => video.brandId === brandId && !taken(video, platform) && readyToPost(video, socials)));
+  const waiting = queueOrder(videos.filter((video) => video.brandId === brandId && !taken(video, platform) && readyToPost(video, targets)));
   const ahead = new Set<string>();
   return waiting.filter((video) => {
     if (video.seriesId && video.episode) {
@@ -95,9 +101,10 @@ export function waitingFor(workspace: Workspace, brandId: string, platform: Plat
 }
 
 /** Videos of a brand not ready for the queue yet: still being made, without a file, or with details to fix. */
-export function notReady(workspace: Workspace, brandId: string): Video[] {
-  const socials = brandSocials(workspace, brandId);
-  return (workspace.videos ?? []).filter((video) => video.brandId === brandId && socials.some((platform) => !video.posted.includes(platform)) && !readyToPost(video, socials));
+export function notReady(workspace: Workspace, brandId: string, socials?: Platform[]): Video[] {
+  const targets = socials ?? brandSocials(workspace, brandId);
+  if (targets.length === 0) return [];
+  return (workspace.videos ?? []).filter((video) => video.brandId === brandId && targets.some((platform) => !video.posted.includes(platform)) && !readyToPost(video, targets));
 }
 
 /** Every time a social of the brand has a post: went up (postedAt) or scheduled in Ayrshare. */
@@ -140,7 +147,7 @@ export function planSchedule(workspace: Workspace, brandId: string, platforms: P
   for (const platform of platforms) {
     const used = usedSlots(workspace, brandId, platform);
     let after = Math.max(0, ...(workspace.videos ?? []).filter((video) => video.brandId === brandId && isScheduled(video, platform)).map((video) => video.scheduled![platform]!.at));
-    for (const video of waitingFor(workspace, brandId, platform)) {
+    for (const video of waitingFor(workspace, brandId, platform, platforms)) {
       const slot = nextSlot(used, times, now, after);
       if (slot > now + horizonDays * DAY) break;
       plan.push({ brandId, platform, videoId: video.id, at: slot });
@@ -172,17 +179,21 @@ export type QueueLane = {
   lastAt: number | null;
 };
 
-/** Each social of a brand in the queue. */
+/** Each linked (or active) social of a brand in the queue. */
 export function brandLanes(workspace: Workspace, brandId: string, statuses: SocialStatus[], now = Date.now()): QueueLane[] {
   const videos = (workspace.videos ?? []).filter((video) => video.brandId === brandId);
-  return brandSocials(workspace, brandId).map((platform) => {
+  const linked = linkedStatuses(statuses).map((status) => status.platform);
+  const platforms = PLATFORMS.map((item) => item.id).filter((platform) =>
+    linked.includes(platform) || videos.some((video) => isScheduled(video, platform) || isFailed(video, platform)));
+  const targets = linked.length ? linked : platforms;
+  return platforms.map((platform) => {
     const status = statuses.find((item) => item.platform === platform)!;
-    const waiting = waitingFor(workspace, brandId, platform);
+    const waiting = status.canPost ? waitingFor(workspace, brandId, platform, targets) : [];
     const scheduled = videos.filter((video) => isScheduled(video, platform)).sort((a, b) => a.scheduled![platform]!.at - b.scheduled![platform]!.at);
     const failed = videos.filter((video) => isFailed(video, platform));
-    const plan = planSchedule(workspace, brandId, [platform], now, 3650).filter((item) => item.platform === platform);
+    const plan = status.canPost ? planSchedule(workspace, brandId, [platform], now, 3650).filter((item) => item.platform === platform) : [];
     return { brandId, platform, status, waiting, scheduled, failed, today: todayCount(workspace, brandId, platform, now), lastAt: plan.length ? plan[plan.length - 1].at : null };
-  }).filter((lane) => lane.status && lane.status.kind !== 'no-profile');
+  }).filter((lane) => Boolean(lane.status));
 }
 
 /** "today 1:00 PM", "tomorrow 9:00 AM", "Fri, Nov 28, 6:00 PM". */

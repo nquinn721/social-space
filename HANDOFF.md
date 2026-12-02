@@ -59,72 +59,69 @@ video to every social the brand has: TikTok, YouTube (Shorts), X, Instagram (Ree
 - A **Brand** (e.g. "Massage with Mia") **is** the account on each social: one account per social, named after
   the brand. No profile may be named "softwings". Nate expects about 5 or 6 brands.
 - Categories or segments (e.g. bunny videos, goat videos) live inside a brand and post to that brand's accounts.
-- UI (0.40.0, the design Nate approved 2026-11-22): the sidebar has Today, Brands, Calendar, Results and
+- UI (0.41.0, simplified around Ayrshare): the sidebar has Today, Brands, Calendar, Results and
   Comments, with Updates, Settings and an Ayrshare status pill at the bottom. There is no Inbox page and no
-  "Add an existing account". Each brand page has the tabs Videos, Stories, Schedule, Results and Socials.
+  "Add an existing account". Brands has a one-step New brand modal (`NewBrandModal.tsx`) and a Sign-ins tab
+  (`SignIns.tsx`) holding every brand's stored usernames, emails and passwords (with encrypted backup/restore
+  and JSON export). Each brand page has the tabs Videos, Stories, Schedule, Results and Socials.
   - Today: what goes out today, week stats, Schedule N ready videos, and Needs you.
   - Calendar: the week, open slots at the posting times, Fill open slots, move or unschedule a post.
   - Results and Comments read Ayrshare analytics and comments every 30 minutes (`useResults.tsx`); Grok
     drafts each reply (`assistant/replyWriter.ts`), Nate edits and sends it through Ayrshare.
-  - Settings: Ayrshare (key, profiles, posts this month, posting times, AI label, X keys), Grok, Look, then More.
-  - Socials starts with the brand's Posting panel (Ayrshare: connect, set up posting, link socials), then one
-  line per social with its status from Ayrshare, View, and Details.
+  - Settings: Ayrshare (key, profiles, posts this month, posting times, AI label, X keys), Grok, Look, then More
+    (workspace name, partner review, shared accounts).
+  - Socials has one compact Ayrshare bar (connect, set up posting, Link socials, Check) and 5 rows
+    (Instagram, TikTok, YouTube, Facebook, X) reading status solely from Ayrshare, with Open (default browser)
+    and a collapsible Login drawer to view, copy or edit the stored username, email and password for reference.
+    Below it sits the brand picture card (`BrandPicture.tsx`) and Delete brand.
   - Each video has Post details: caption, hashtags, cover frame, YouTube title and an AI flag.
 - Series (`SeriesPanel.tsx`, `series.ts`, `seriesWriter.ts`) are stories across several videos, written by
   Grok, with consistent character pictures.
 
-## 5. Accounts, emails, sign-ups
+## 5. Stored logins and Ayrshare linking
 
-- **Verification inbox:** every sign-up uses `softwings25@gmail.com`. TikTok and X get a plus-address per brand,
-  e.g. `softwings25+massagewithmia@gmail.com`. Instagram and YouTube can sit under the main login.
-- **Rule: brand windows never fill the main Gmail.** They fill only the brand's own login.
-  `usesMainLogin`, `wrongLogin` and `brandLogin` in `brandWindowService.ts` enforce this.
-- Passwords are generated, saved in Credential Manager, backed up, viewable by Nate, and listed in the JSON
-  export. Sign-in pages always open on the email/password form, prefilled. Never generate a password for the
-  main Google login.
-- Sign-up birthday is always 1983-06-05.
-- Sign-up automation (`CreateAccountWizard.tsx`, `autofill.rs`, `docs/signup-flows.md`):
-  - The app fills the forms. **Nate presses the final buttons and solves captchas himself.**
-  - No detection evasion, no hidden or background browser automation, no virtual SMS numbers.
-  - Verification codes show in a bottom-right popup with a Copy button (`InboxList.tsx`, `email.rs`,
-    `gmail_session.rs`).
-- Every brand has its own WebView2 data folder, `%LOCALAPPDATA%\com.socialmanager.desktop\posting\<brandId>`, so
-  each brand stays signed in separately. `sign_in_state.rs` records who is signed in.
+- **Ayrshare is the sole source of truth for linking and posting.** Stored login records (`workspace.accounts`,
+  plus passwords in Windows Credential Manager via `account_passwords.rs`) are passive reference data for Nate
+  and never block posting or trigger setup warnings.
+- **Login vault (`SignIns.tsx` + inline `Login` on each Socials row):** keeps all usernames, emails and
+  Credential Manager passwords viewable, copyable, editable inline, backed up encrypted (`backup.rs`),
+  restorable, and exportable to JSON.
+- **Isolated linking windows:** `Link socials` opens Ayrshare's linking page in a per-brand WebView2 data
+  folder (`%LOCALAPPDATA%\com.socialmanager.desktop\posting\<brandId>`, `posting.rs::open_link_window`) with
+  WebView2 autofill off and no injected form-filling scripts.
 
 ## 6. How posting works (Ayrshare, since 0.39.0)
 
-Every post goes out through Ayrshare (Business plan). The app no longer talks to the socials' own APIs, and
-the developer apps, app reviews and upload windows are gone.
+Every post goes out through Ayrshare. The app no longer talks to the socials' own APIs, and the old sign-up
+wizard, autofill scripts, email inbox and profile-editor automation are gone (since 0.41.0).
 
-- **Settings → Posting** (`AyrshareSettings.tsx`): the Ayrshare API key, checked and kept in Credential Manager
+- **Settings → Ayrshare** (`AyrshareSettings.tsx`): the Ayrshare API key, checked and kept in Credential Manager
   (`ayrshare.rs`). X needs Nate's own X developer app keys too (Ayrshare's BYO rule since 2026-03-31; X bills
   about 2¢ per video post).
-- **One Ayrshare profile per brand:** Accounts → Set up posting creates it (`POST /profiles`); its profile key is
+- **One Ayrshare profile per brand:** Socials → Set up posting creates it (`POST /profiles`); its profile key is
   saved in Credential Manager as `profile-<brandId>`, and `Brand.ayrshare` keeps its refId. A key made on
-  Ayrshare's site can be pasted instead.
-- **Linking:** Link socials opens Ayrshare's linking page in the brand's own window (`open_link_window` in
-  `posting.rs`), which fills each social's sign-in with the brand's saved login. Nate signs in and allows.
+  Ayrshare's site can be pasted instead (including when creating a brand).
+- **Linking:** Link socials opens Ayrshare's linking page in the brand's own isolated window (`open_link_window`
+  in `posting.rs`). Nate signs in and allows whichever socials he wants for that brand.
 - **Posting:** `useAyrshare.tsx` uploads the file once (`/media/upload` or a presigned URL; kept 90 days, reused
   via `Video.media`), then posts with the caption, YouTube title, cover frame and each social's AI flag
   (`ayrsharePosting.ts`). Post now posts at once; the queue schedules with `scheduleDate`.
-- **Queue:** `postQueue.ts` plans each brand's finished videos into the next posting time (default 9:00,
-  13:00, 18:00; at most 3 a day per account; at most 21 days ahead). With automatic scheduling on, the app
-  schedules them one at a time while it is open, and Ayrshare posts them on time even when it is closed.
+- **Queue:** `postQueue.ts` plans each brand's finished videos onto every linked social on Ayrshare into the next
+  posting time (default 9:00, 13:00, 18:00; at most 3 a day per account; at most 21 days ahead). With automatic
+  scheduling on, the app schedules them one at a time while it is open, and Ayrshare posts them on time even when
+  it is closed.
 - **State:** `Video.scheduled[platform]` holds each Ayrshare post id and its state (scheduled, posted, failed).
   `applyHistory` reads Ayrshare's history back every few minutes; Ayrshare is the truth.
 
-## 7. Instagram and Facebook (standalone accounts)
+## 7. Instagram and Facebook
 
-- **Rule (Nate, 2026-11-22, since 0.34.0):** every brand's Instagram, Facebook, TikTok and X is its own
-  standalone account with its own email (a plus-address of the base inbox) and generated password. None is tied
-  to the main softwings25 account, to another brand's login, or to a Page in the SoftWings business portfolio.
-- Facebook sign-up opens facebook.com/r.php and fills first name, surname, birthday, email and password.
-- Both are linked on the brand's Ayrshare profile and post through Ayrshare like every other social.
+- Both are linked on the brand's Ayrshare profile and post through Ayrshare like every other social. Unlinked
+  socials stay quietly `Not linked` unless Nate chooses to link them.
 
 ## 8. AI
 
-- **All AI uses xAI Grok**, with no Gemini. That covers the assistant, Suggest buttons, ghost-text, bios,
-  series writing and brand pictures (`grok_ai.rs`, `src/assistant/grokClient.ts`, `ProfileImageStudio.tsx`).
+- **All AI uses xAI Grok**, with no Gemini. That covers the assistant, captions, video ideas, series writing,
+  comment replies and brand pictures (`grok_ai.rs`, `src/assistant/grokClient.ts`, `BrandPicture.tsx`).
   The key is the Grok video source's key (`video_sources::xai_key`).
 - Video generation is provider-neutral (`video_gen.rs`, `video_sources.rs`), with Kling and Grok as sources.
 
@@ -183,14 +180,12 @@ Goal: post "Neck Relief with Mia: Part 1 of 3" for the brand **Massage with Mia*
 | Concern | Files |
 | --- | --- |
 | Navigation and pages | `src/App.tsx`, `src/model.ts` (`VIEWS`), `src/pages/` |
-| Brands and accounts | `src/pages/AccountsPage.tsx`, `BrandAccounts.tsx`, `brandStatus.ts`, `brands.ts`, `CreateAccountWizard.tsx` |
+| Brands, socials and login vault | `src/pages/AccountsPage.tsx`, `NewBrandModal.tsx`, `BrandAccounts.tsx`, `SignIns.tsx`, `brandStatus.ts`, `brands.ts` |
 | Posting (Ayrshare) | `ayrshare.rs`, `ayrshareService.ts`, `ayrsharePosting.ts`, `useAyrshare.tsx`, `AyrshareSettings.tsx`, `VideoLibrary.tsx`, `postDetails.ts` |
 | Queue and calendar | `postQueue.ts`, `calendar.ts`, `useFillSlots.ts`, `pages/CalendarPage.tsx`, `BrandSchedule.tsx` |
 | Today, Results, Comments | `pages/TodayPage.tsx`, `pages/ResultsPage.tsx`, `pages/CommentsPage.tsx`, `results.ts`, `useResults.tsx` |
-| Brand windows | `posting.rs`, `brandWindowService.ts` |
-| Browser windows and autofill | `browser.rs`, `autofill.rs`, `embedded.rs`, `sign_in_state.rs`, `browser_sessions.rs` |
-| Credentials and backup | `account_passwords.rs`, `backup.rs`, `AccountCredentials.tsx` |
-| Email and codes | `email.rs`, `gmail_session.rs`, `InboxList.tsx` |
-| AI | `grok_ai.rs`, `grok.rs`, `kling.rs`, `video_gen.rs`, `video_sources.rs`, `src/assistant/` |
+| Linking windows | `posting.rs`, `browser.rs` |
+| Credentials and backup | `account_passwords.rs`, `backup.rs`, `SignIns.tsx` |
+| AI and brand pictures | `grok_ai.rs`, `grok.rs`, `kling.rs`, `video_gen.rs`, `video_sources.rs`, `BrandPicture.tsx`, `src/assistant/` |
 | Updates and hub | `updater.rs`, `hub.rs`, `AppUpdates.tsx`, `updateService.ts` |
 | Partner | `team_sync.rs`, `review.rs`, `partnerReview.ts`, `website/` |
