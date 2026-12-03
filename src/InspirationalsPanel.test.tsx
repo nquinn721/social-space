@@ -14,6 +14,7 @@ vi.mock('./videoFileService', async (actual) => ({
   ...(await actual<typeof import('./videoFileService')>()),
   chooseVideoFiles: vi.fn(),
   chooseAudioFiles: vi.fn(),
+  openVideoFile: vi.fn(async () => {}),
   videoPreviewUrl: vi.fn(async (path: string) => `http://asset.localhost/${encodeURIComponent(path)}`),
   audioPreviewUrl: vi.fn(async (path: string) => `http://asset.localhost/${encodeURIComponent(path)}`),
   saveEditedVideo: vi.fn(async (_bytes: Uint8Array, meta: { title: string }) => `C:\\Videos\\SocialSpace\\Bunny\\Inspirationals\\${meta.title}.mp4`),
@@ -102,10 +103,16 @@ describe('InspirationalsPanel', () => {
     const user = userEvent.setup();
     render(<Harness initial={initial}/>);
     expect(screen.getByText(/8\.5K views/)).toBeInTheDocument();
+    // Already-rendered phrase offers Watch instead of a duplicate Queue button.
+    await user.click(screen.getByRole('button', { name: /Watch/i }));
+    expect(files.openVideoFile).toHaveBeenCalledWith('C:\\out\\v1.mp4');
+    // Switching pacing to Mix passes pacing: 'mix' into Grok generation.
+    await user.click(screen.getByRole('button', { name: 'Mix' }));
     const topBtn = screen.getByRole('button', { name: /More like my top 1/i });
     expect(topBtn).toBeEnabled();
     await user.click(topBtn);
     expect(writer.generateInspirationalPhrases).toHaveBeenCalledWith(expect.objectContaining({
+      pacing: 'mix',
       topPerformers: [expect.objectContaining({ views: 8500 })],
     }));
     expect(await screen.findByText('Kindness grows where you water it.')).toBeInTheDocument();

@@ -129,8 +129,19 @@ describe('mergeShared', () => {
 
 describe('sharedOf', () => {
   it('shares every part of the workspace (a new field fails to compile here until it is shared)', () => {
-    const full: Required<Workspace> = { ...base, categories: base.categories!, videos: base.videos!, series: [], inspirationals: [], posting: { autoSchedule: true, times: ['09:00'] } };
+    const full: Required<Workspace> = { ...base, categories: base.categories!, videos: base.videos!, series: [], inspirationals: [], posting: { autoSchedule: true, times: ['09:00'] }, origin: { note: 'Day one' } };
     expect(Object.keys(sharedOf(full)).sort()).toEqual(Object.keys(full).filter((key) => key !== 'posting').sort());
+  });
+
+  it('syncs origin story note across PCs while keeping local videoPath on this PC', () => {
+    const local: Workspace = { ...base, origin: { startedAt: '2026-12-03', videoId: 'v1', videoPath: 'C:\\first.mp4', note: 'Day one' } };
+    const shared = sharedOf(local);
+    expect(shared.origin?.videoPath).toBeUndefined();
+    expect(shared.origin?.note).toBe('Day one');
+    const remote = { ...shared, origin: { ...shared.origin, note: 'Updated by partner' } };
+    const merged = mergeShared(shared, local, remote);
+    expect(merged.origin?.note).toBe('Updated by partner');
+    expect(merged.origin?.videoPath).toBe('C:\\first.mp4');
   });
 });
 

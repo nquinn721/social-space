@@ -1,0 +1,105 @@
+{
+  "branch": "insp-polish",
+  "summary": "Polish Inspirationals pacing/preview (1 short thought per screen, 2-beat/Mix/1-beat pacing, instant beat preview, Watch + schedule details on cards) and add the 'How we started' keepsake sidebar page (0.43.0).",
+  "features": [
+    "accounts",
+    "inspirationals",
+    "look",
+    "navigation",
+    "origin",
+    "team-sync",
+    "updates"
+  ],
+  "spots": [
+    {
+      "path": "src/model.ts",
+      "why": "Add InspirationalPacing ('two-beat' | 'mix' | 'single'), OriginStory, Workspace.origin, and 'origin' View"
+    },
+    {
+      "path": "src/inspirationals.ts",
+      "why": "Default Top safe-third position and 2-beat pacing, add effectivePacing/splitSentences/word-weighted beat timing with 0.2s gap, and expose scheduledAt/platforms in phraseStatus"
+    },
+    {
+      "path": "src/assistant/inspirationalWriter.ts",
+      "why": "Enforce one short thought per screen in Grok quote prompts and support 2-beat, mix, and 1-beat generation"
+    },
+    {
+      "path": "src/InspirationalsPanel.tsx",
+      "why": "Show paused beat preview immediately with clickable Beat pills, add 3-way pacing selector, and show Watch + exact schedule summary on rendered cards"
+    },
+    {
+      "path": "src/inspirationals.css",
+      "why": "Style Beat preview pills, pacing segmented toggle, and phrase schedule summary line"
+    },
+    {
+      "path": "src/pages/OriginPage.tsx",
+      "why": "Add 'How we started' keepsake page featuring the Day One inspirational video, quote, editable founder note, and 'How far we've come' milestone stats"
+    },
+    {
+      "path": "src/origin.css",
+      "why": "Style the 'How we started' 9:16 video keepsake showcase, quote card, inline story editor, and milestone layout"
+    },
+    {
+      "path": "src/App.tsx",
+      "why": "Add 'How we started' to the main sidebar navigation and route view === 'origin' to OriginPage"
+    },
+    {
+      "path": "src/workspaceSync.ts",
+      "why": "Sync Workspace.origin across paired PCs while keeping local videoPath on each PC"
+    },
+    {
+      "path": "src-tauri/src/lib.rs",
+      "why": "Persist and validate optional Workspace.origin in Rust with backward-compatible loading"
+    },
+    {
+      "path": "src/pages/OriginPage.test.tsx",
+      "why": "Test Day One video selection, story rendering, inline founder's note editing, and empty state"
+    },
+    {
+      "path": "src/App.test.tsx",
+      "why": "Cover 'How we started' in Main navigation tests"
+    },
+    {
+      "path": "src/workspaceSync.test.ts",
+      "why": "Cover Workspace.origin sync and local videoPath preservation"
+    },
+    {
+      "path": "src/inspirationals.test.ts",
+      "why": "Test sentence splitting, word-weighted beat timing, breath gap, and schedule status details"
+    },
+    {
+      "path": "src/assistant/inspirationalWriter.test.ts",
+      "why": "Test 2-beat, mix, and single-beat Grok prompt generation"
+    },
+    {
+      "path": "src/InspirationalsPanel.test.tsx",
+      "why": "Test Beat preview pills, pacing selector, and Watch + schedule summary on rendered cards"
+    },
+    {
+      "path": "HANDOFF.md",
+      "why": "Document 'How we started' page and 0.43.0 UI updates"
+    },
+    {
+      "path": ".claude/CLAUDE.md",
+      "why": "Add 'How we started' to the navigation and architecture map"
+    },
+    {
+      "path": "package.json",
+      "why": "Bump version to 0.43.0 via app-version"
+    },
+    {
+      "path": "hub-app.json",
+      "why": "Bump version to 0.43.0 via app-version"
+    },
+    {
+      "path": "src-tauri/tauri.conf.json",
+      "why": "Bump version to 0.43.0 via app-version"
+    },
+    {
+      "path": "src-tauri/Cargo.toml",
+      "why": "Bump version to 0.43.0 via app-version"
+    }
+  ],
+  "changes": [],
+  "kept": []
+}

@@ -59,11 +59,14 @@ video to every social the brand has: TikTok, YouTube (Shorts), X, Instagram (Ree
 - A **Brand** (e.g. "Massage with Mia") **is** the account on each social: one account per social, named after
   the brand. No profile may be named "softwings". Nate expects about 5 or 6 brands.
 - Categories or segments (e.g. bunny videos, goat videos) live inside a brand and post to that brand's accounts.
-- UI (0.41.0, simplified around Ayrshare): the sidebar has Today, Brands, Calendar, Results and
-  Comments, with Updates, Settings and an Ayrshare status pill at the bottom. There is no Inbox page and no
+- UI (0.43.0): the sidebar has Today, Brands, Calendar, Results, Comments and How we started, with
+  Updates, Settings and an Ayrshare status pill at the bottom. There is no Inbox page and no
   "Add an existing account". Brands has a one-step New brand modal (`NewBrandModal.tsx`) and a Sign-ins tab
   (`SignIns.tsx`) holding every brand's stored usernames, emails and passwords (with encrypted backup/restore
-  and JSON export). Each brand page has the tabs Videos, Stories, Schedule, Results and Socials.
+  and JSON export). Each brand page has the tabs Videos, Stories, Inspirationals, Schedule, Results and Socials.
+  - How we started (`OriginPage.tsx`, `origin.css`, `Workspace.origin`, since 0.43.0): a keepsake sidebar tab
+    featuring the company's Day One inspirational video (auto-detected or pinned), its quote, launch platforms,
+    an editable "Why we started" founder's reminder, and live "How far we've come" milestone stats.
   - Today: what goes out today, week stats, Schedule N ready videos, and Needs you.
   - Calendar: the week, open slots at the posting times, Fill open slots, move or unschedule a post.
   - Results and Comments read Ayrshare analytics and comments every 30 minutes (`useResults.tsx`); Grok

@@ -1,10 +1,10 @@
-import type { BrandInspirationals, InspirationalPhrase, InspirationalStyle, TextOverlay, Video, VideoCategory, Workspace } from './model';
+import type { BrandInspirationals, InspirationalPacing, InspirationalPhrase, InspirationalStyle, Platform, TextOverlay, Video, VideoCategory, Workspace } from './model';
 import { livePosts, sum, ZERO, type Numbers, type PostResult } from './results';
 import { isFailed, isScheduled } from './postQueue';
 import { round } from './textOverlays';
 
 export const DEFAULT_INSPIRATIONAL_STYLE: InspirationalStyle = {
-  position: 'middle',
+  position: 'top',
   size: 'medium',
   style: 'outline',
   animation: 'fade',
@@ -12,10 +12,17 @@ export const DEFAULT_INSPIRATIONAL_STYLE: InspirationalStyle = {
   color: 'white',
   autoVary: true,
   twoBeat: true,
+  pacing: 'two-beat',
   showSafeZone: true,
 };
 
 export const DEFAULT_AUDIO_VOLUME = 0.35;
+
+/** Resolves effective Grok generation pacing from saved style (backward-compatible with older twoBeat boolean). */
+export function effectivePacing(style: Pick<InspirationalStyle, 'pacing' | 'twoBeat'>): InspirationalPacing {
+  if (style.pacing === 'two-beat' || style.pacing === 'mix' || style.pacing === 'single') return style.pacing;
+  return style.twoBeat ? 'two-beat' : 'single';
+}
 
 /** Returns a brand's Inspirationals configuration with safe defaults for any missing fields. */
 export function brandInspirationals(workspace: Workspace, brandId: string): BrandInspirationals {
@@ -31,6 +38,8 @@ export function brandInspirationals(workspace: Workspace, brandId: string): Bran
       phrases: [],
     };
   }
+  const mergedStyle = { ...DEFAULT_INSPIRATIONAL_STYLE, ...(saved.style ?? {}) };
+  mergedStyle.pacing = effectivePacing(mergedStyle);
   return {
     brandId,
     direction: saved.direction ?? '',
@@ -38,7 +47,7 @@ export function brandInspirationals(workspace: Workspace, brandId: string): Bran
     baseClips: [...(saved.baseClips ?? [])],
     audioTracks: [...(saved.audioTracks ?? [])],
     audioVolume: typeof saved.audioVolume === 'number' && Number.isFinite(saved.audioVolume) ? saved.audioVolume : DEFAULT_AUDIO_VOLUME,
-    style: { ...DEFAULT_INSPIRATIONAL_STYLE, ...(saved.style ?? {}) },
+    style: mergedStyle,
     phrases: [...(saved.phrases ?? [])],
   };
 }
@@ -94,22 +103,38 @@ export type PhraseStatus = {
   video?: Video;
   metrics: Numbers;
   hasMetrics: boolean;
+  /** Earliest scheduled go-live time (ms) when scheduled on Ayrshare. */
+  scheduledAt?: number;
+  /** Socials where this phrase is scheduled or already posted. */
+  platforms: Platform[];
 };
 
-/** Links a saved phrase back to its rendered library video and live Ayrshare performance metrics. */
+/** Links a saved phrase back to its rendered library video, schedule timing, and live Ayrshare metrics. */
 export function phraseStatus(phrase: InspirationalPhrase, workspace: Workspace, results: Record<string, PostResult> = {}): PhraseStatus {
   const videos = workspace.videos ?? [];
   const video = (phrase.videoId ? videos.find((item) => item.id === phrase.videoId) : undefined)
     ?? videos.find((item) => item.inspirationalId === phrase.id);
-  if (!video) return { state: 'unused', metrics: ZERO, hasMetrics: false };
+  if (!video) return { state: 'unused', metrics: ZERO, hasMetrics: false, platforms: [] };
   const live = livePosts(video);
   const metrics = sum(live.map((post) => results[post.id] ?? ZERO));
   const hasMetrics = live.some((post) => Boolean(results[post.id]));
-  if (video.posted.length > 0) return { state: 'posted', video, metrics, hasMetrics };
-  const platforms = Object.keys(video.scheduled ?? {}) as Video['posted'];
-  if (platforms.some((platform) => isScheduled(video, platform))) return { state: 'scheduled', video, metrics, hasMetrics };
-  if (platforms.some((platform) => isFailed(video, platform))) return { state: 'failed', video, metrics, hasMetrics };
-  return { state: 'queued', video, metrics, hasMetrics };
+  if (video.posted.length > 0) return { state: 'posted', video, metrics, hasMetrics, platforms: [...video.posted] };
+  const platforms = Object.keys(video.scheduled ?? {}) as Platform[];
+  const scheduledPlatforms = platforms.filter((platform) => isScheduled(video, platform));
+  if (scheduledPlatforms.length > 0) {
+    const times = scheduledPlatforms.map((platform) => video.scheduled![platform]!.at).filter((time) => Number.isFinite(time));
+    return {
+      state: 'scheduled',
+      video,
+      metrics,
+      hasMetrics,
+      scheduledAt: times.length ? Math.min(...times) : undefined,
+      platforms: scheduledPlatforms,
+    };
+  }
+  const failedPlatforms = platforms.filter((platform) => isFailed(video, platform));
+  if (failedPlatforms.length > 0) return { state: 'failed', video, metrics, hasMetrics, platforms: failedPlatforms };
+  return { state: 'queued', video, metrics, hasMetrics, platforms: [] };
 }
 
 export type TopPhrase = { phrase: InspirationalPhrase; views: number; likes: number };
@@ -147,7 +172,29 @@ export function pickTrackFromPool(tracks: string[], step = 0): string | undefine
 }
 
 /**
- * Builds the 1-beat or 2-beat (Hook -> Payoff) text overlays for an inspirational phrase on a clip of `duration` seconds.
+ * Splits a multi-sentence block ("First point. Second point.") into clean individual thoughts
+ * so viewers never have to read two separate sentences jammed onto the same screen.
+ */
+export function splitSentences(text: string): string[] {
+  const cleaned = text.replace(/\s+/g, ' ').trim();
+  if (!cleaned) return [];
+  const parts = cleaned
+    .split(/(?<=[.!?])\s+(?=[A-Z0-9"“'‘])/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  return parts.length ? parts : [cleaned];
+}
+
+const wordCount = (text: string) => Math.max(1, text.trim().split(/\s+/).filter(Boolean).length);
+const BEAT_GAP = 0.2;
+
+/**
+ * Builds calm, readable text overlays with ONE short thought per screen and word-weighted timing
+ * (plus a clean 0.2s visual breath between beats so the brain naturally separates each idea).
+ * - Multi-beat mode (default when style.twoBeat is on): renders each beat on its own screen
+ *   (hook -> quote, or automatically splits multi-sentence quotes into individual beats).
+ *   A single-sentence phrase with no hook stays on screen cleanly as 1 beat (supports mixing 1-beat & 2-beat!).
+ * - Single-quote mode (style.twoBeat off): holds one clean line across the clip.
  */
 export function overlaysForPhrase(phrase: Pick<InspirationalPhrase, 'text' | 'hook'>, style: InspirationalStyle, duration: number): TextOverlay[] {
   const total = Math.max(2, round(duration || 8));
@@ -160,18 +207,50 @@ export function overlaysForPhrase(phrase: Pick<InspirationalPhrase, 'text' | 'ho
     font: style.font,
     color: style.color,
   } as const;
-  if (style.twoBeat && hook && text) {
-    const split = round(Math.min(2.6, Math.max(1.4, total * 0.36)));
-    return [
-      { id: 'hook', text: hook, start: 0.1, end: split, animation: style.animation === 'none' ? 'none' : 'pop', ...common },
-      { id: 'quote', text, start: split, end: round(Math.max(split + 1, total - 0.1)), animation: style.animation, ...common },
-    ];
+
+  let lines: string[];
+  if (style.twoBeat) {
+    const sentences = splitSentences(text);
+    lines = [...(hook ? [hook] : []), ...sentences].filter(Boolean);
+    // On short clips (< 9s), cap at 2 beats when hook + 2 sentences would rush reading:
+    // drop the extra header hook and keep the two real sentences so each screen gets plenty of time.
+    if (lines.length > 2 && hook && sentences.length >= 2 && total < 9) {
+      lines = sentences.slice(0, 2);
+    } else if (lines.length > 3) {
+      lines = lines.slice(0, 3);
+    }
+  } else {
+    const single = text || hook;
+    lines = single ? [single] : [];
   }
-  const combined = hook && !style.twoBeat ? `${hook}\n${text}`.trim() : (text || hook);
-  if (!combined) return [];
-  return [
-    { id: 'quote', text: combined, start: 0.15, end: round(Math.max(1.5, total - 0.1)), animation: style.animation, ...common },
-  ];
+
+  if (!lines.length) return [];
+  const endEdge = round(Math.max(1.5, total - 0.1));
+  if (lines.length === 1) {
+    return [{ id: 'quote', text: lines[0], start: 0, end: endEdge, animation: style.animation, ...common }];
+  }
+
+  const gapTotal = BEAT_GAP * (lines.length - 1);
+  const usable = Math.max(lines.length * 1.2, endEdge - gapTotal);
+  const weights = lines.map((line) => wordCount(line) + 2); // +2 gives short hooks enough breathing room
+  const weightSum = weights.reduce((acc, value) => acc + value, 0);
+  let cursor = 0;
+
+  return lines.map((line, index) => {
+    const last = index === lines.length - 1;
+    const span = last ? Math.max(1.2, endEdge - cursor) : Math.max(1.5, (usable * weights[index]) / weightSum);
+    const start = round(cursor);
+    const end = last ? endEdge : round(Math.min(endEdge - 1.2, cursor + span));
+    cursor = round(end + BEAT_GAP);
+    return {
+      id: index === 0 ? 'hook' : index === 1 ? 'quote' : `beat-${index + 1}`,
+      text: line,
+      start,
+      end,
+      animation: index === 0 && style.animation !== 'none' ? 'fade' : style.animation,
+      ...common,
+    };
+  });
 }
 
 /** Finds the category to save Inspirationals into, creating an "Inspirationals" category on the brand if needed. */

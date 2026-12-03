@@ -1,0 +1,350 @@
+/* "How we started" keepsake page */
+.origin-hero {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 28px;
+  padding: 24px;
+  margin-bottom: 24px;
+  border-color: var(--border-strong);
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgba(139, 92, 255, 0.14), transparent 55%),
+    radial-gradient(90% 80% at 100% 100%, rgba(255, 61, 139, 0.08), transparent 55%),
+    var(--surface);
+}
+
+.origin-player-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.origin-frame {
+  width: 100%;
+  max-width: 268px;
+  aspect-ratio: 9 / 16;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  border: 1px solid var(--accent-line);
+  background: #08080c;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.origin-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  background: #000;
+}
+
+.origin-poster {
+  width: 100%;
+  height: 100%;
+  padding: 24px 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+  background:
+    radial-gradient(circle at 50% 25%, rgba(139, 92, 255, 0.28), transparent 60%),
+    linear-gradient(180deg, #161422 0%, #0d0c14 100%);
+}
+
+.origin-poster-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+}
+
+.origin-poster-hook {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent-text);
+  letter-spacing: 0.01em;
+}
+
+.origin-poster-quote {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text);
+}
+
+.origin-poster-brand {
+  font-size: 12px;
+  color: var(--text-3);
+  margin-top: 8px;
+}
+
+.origin-player-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.origin-story-col {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.origin-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.origin-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.origin-pill.accent {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  font-weight: 600;
+}
+
+.origin-quote-card {
+  padding: 18px 20px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: rgba(23, 23, 26, 0.72);
+  display: grid;
+  gap: 8px;
+}
+
+.origin-quote-eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-3);
+}
+
+.origin-quote-hook {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent-text);
+}
+
+.origin-quote-text {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.38;
+  color: var(--text);
+  letter-spacing: -0.015em;
+}
+
+.origin-caption {
+  font-size: 13.5px;
+  color: var(--text-2);
+  line-height: 1.5;
+  margin-top: 2px;
+}
+
+.origin-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.origin-tag {
+  font-size: 12px;
+  color: var(--text-3);
+  background: var(--surface-3);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.origin-platforms {
+  display: grid;
+  gap: 8px;
+}
+
+.origin-platforms-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.origin-platform-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.origin-platform-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.origin-platform-chip small {
+  font-weight: 500;
+  color: var(--text-3);
+}
+
+.origin-platform-chip.state-posted small {
+  color: var(--success);
+}
+
+.origin-platform-chip.state-scheduled small {
+  color: var(--accent-text);
+}
+
+.origin-note-block {
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  display: grid;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.origin-note-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.origin-note-head h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.origin-note-head h2 svg {
+  color: var(--pink);
+}
+
+.origin-note-body {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-2);
+  white-space: pre-wrap;
+}
+
+.origin-editor {
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  border: 1px solid var(--accent-line);
+  background: var(--surface-2);
+}
+
+.origin-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.origin-field {
+  display: grid;
+  gap: 5px;
+}
+
+.origin-field span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.origin-field input,
+.origin-field select,
+.origin-field textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.origin-field textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.origin-file-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--border-strong);
+  background: var(--surface);
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.origin-file-buttons {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.origin-editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.origin-milestones {
+  margin-top: 4px;
+}
+
+@media (max-width: 960px) {
+  .origin-hero {
+    grid-template-columns: 1fr;
+  }
+  .origin-editor-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -6,6 +6,7 @@ import AccountsPage from './pages/AccountsPage';
 import CalendarPage from './pages/CalendarPage';
 import ResultsPage from './pages/ResultsPage';
 import CommentsPage from './pages/CommentsPage';
+import OriginPage from './pages/OriginPage';
 import SettingsPage from './pages/SettingsPage';
 import { deleteAccountPassword, hasAccountPassword } from './profileService';
 import { isTauri } from '@tauri-apps/api/core';
@@ -15,7 +16,7 @@ import { ResultsProvider } from './useResults';
 import { AyrshareStatusPill, CommentCount } from './SidebarStatus';
 import { prepareProfileRemoval, removedProfileIds } from './deletionSafety';
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, BarChart3, Bot, CalendarDays, Check, ChevronRight, MessageCircle, RotateCw, Settings2, Sun, UsersRound, X as Close } from 'lucide-react';
+import { AlertTriangle, BarChart3, Bot, CalendarDays, Check, ChevronRight, Heart, MessageCircle, RotateCw, Settings2, Sun, UsersRound, X as Close } from 'lucide-react';
 import { EMPTY_WORKSPACE, type Account, type Brand, type View, type Workspace } from './model';
 import { renamedProfile } from './brands';
 import appIcon from './assets/app-icon.png';
@@ -28,8 +29,8 @@ import { celebrate, isCelebration } from './look';
 
 type NavItem = { id: View; label: string; icon: typeof Sun };
 /** Today, each brand (its videos, stories, schedule, results and socials), and what Ayrshare posts, measures and hears back. */
-const NAV_ITEMS: NavItem[] = [{ id: 'today', label: 'Today', icon: Sun }, { id: 'brands', label: 'Brands', icon: UsersRound }, { id: 'calendar', label: 'Calendar', icon: CalendarDays }, { id: 'results', label: 'Results', icon: BarChart3 }, { id: 'comments', label: 'Comments', icon: MessageCircle }];
-const TITLES: Record<View, string> = { today: 'Today', brands: 'Brands', calendar: 'Calendar', results: 'Results', comments: 'Comments', updates: 'Updates', settings: 'Settings' };
+const NAV_ITEMS: NavItem[] = [{ id: 'today', label: 'Today', icon: Sun }, { id: 'brands', label: 'Brands', icon: UsersRound }, { id: 'calendar', label: 'Calendar', icon: CalendarDays }, { id: 'results', label: 'Results', icon: BarChart3 }, { id: 'comments', label: 'Comments', icon: MessageCircle }, { id: 'origin', label: 'How we started', icon: Heart }];
+const TITLES: Record<View, string> = { today: 'Today', brands: 'Brands', calendar: 'Calendar', results: 'Results', comments: 'Comments', origin: 'How we started', updates: 'Updates', settings: 'Settings' };
 export type BrandTab = 'content' | 'series' | 'inspirationals' | 'schedule' | 'results' | 'accounts';
 /** Which brand page is open, and on which tab. */
 export type OpenBrand = { id: string; tab: BrandTab } | null;
@@ -189,6 +190,7 @@ function App() {
         {view === 'calendar' && <CalendarPage workspace={workspace} loaded={loaded} busy={busy} onSave={persist} onOpenBrand={(id, tab = 'content') => { setOpenBrand({ id, tab }); setView('brands'); }} onOpenSettings={() => navigate('settings', 'ayrshare')}/>}
         {view === 'results' && <ResultsPage workspace={workspace} onOpenSettings={() => navigate('settings', 'ayrshare')}/>}
         {view === 'comments' && <CommentsPage workspace={workspace} onOpenSettings={() => navigate('settings', 'ayrshare')}/>}
+        {view === 'origin' && <OriginPage workspace={workspace} loaded={loaded} busy={busy} onSave={persist} onOpenBrand={(id, tab = 'inspirationals') => { setOpenBrand({ id, tab }); setView('brands'); }}/>}
         {view === 'updates' && !updatesManaged && <UpdatesPage updates={updates}/>}
         {view === 'settings' && <SettingsPage workspace={workspace} onNavigate={(next) => navigate(next)} businessName={businessName} onBusinessNameChange={setBusinessName} onSaveBusinessName={() => void persist({ ...workspace, businessName: businessName.trim() }, 'Workspace settings saved.')} busy={busy} loaded={loaded} updatesManagedBy={updates.managedBy} teamSync={teamSync}/>}
       </div>

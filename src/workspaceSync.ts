@@ -13,7 +13,7 @@ import { isLocalVideo } from './videoFileService';
  * (`mediaSource`), which every PC keeps for itself, and the posting times (`posting`), which only the PC
  * that schedules through Ayrshare uses.
  */
-export type SharedWorkspace = Pick<Workspace, 'businessName' | 'brands' | 'accounts' | 'channels'> & {
+export type SharedWorkspace = Pick<Workspace, 'businessName' | 'brands' | 'accounts' | 'channels' | 'origin'> & {
   categories: NonNullable<Workspace['categories']>;
   videos: NonNullable<Workspace['videos']>;
   series: NonNullable<Workspace['series']>;
@@ -26,12 +26,19 @@ type Item = { id: string };
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+function sharedOrigin(origin: Workspace['origin']): Workspace['origin'] {
+  if (!origin) return undefined;
+  return origin.videoPath && isLocalVideo(origin.videoPath) ? { ...origin, videoPath: undefined } : origin;
+}
+
 export function sharedOf(workspace: Workspace): SharedWorkspace {
   return {
     businessName: workspace.businessName, brands: workspace.brands, accounts: workspace.accounts, channels: workspace.channels,
     categories: workspace.categories ?? [], series: workspace.series ?? [],
     // Phrase banks, direction and style sync across PCs; local video/audio file paths stay on each PC.
     inspirationals: (workspace.inspirationals ?? []).map((item) => ({ ...item, baseClips: [], audioTracks: [] })),
+    // Keep the origin story date, pinned video ID, and note synced while keeping local file paths on each PC.
+    origin: sharedOrigin(workspace.origin),
     // A file on this PC means nothing on the other; a web link does.
     videos: (workspace.videos ?? []).map((video) => {
       const shared = isLocalVideo(video.mediaSource) ? { ...video, mediaSource: '' } : video;
@@ -71,6 +78,8 @@ export function mergeWorkspaces(base: Workspace, local: Workspace, remote: Works
     (remote.inspirationals ?? []).map((item) => ({ ...item, id: item.brandId })),
   ).map(({ id: _id, ...item }) => item);
   if (mergedInsp.length) merged.inspirationals = mergedInsp; else delete merged.inspirationals;
+  const mergedOrigin = same(local.origin, base.origin) ? remote.origin : same(remote.origin, base.origin) ? local.origin : (local.origin ?? remote.origin);
+  if (mergedOrigin) merged.origin = mergedOrigin; else delete merged.origin;
   if (!merged.series?.length) delete merged.series;
   return merged;
 }
@@ -174,6 +183,11 @@ export function withShared(local: Workspace, shared: SharedWorkspace): Workspace
   const next: Workspace = { ...local, businessName: shared.businessName, brands, accounts: shared.accounts, channels, categories, videos };
   if (series.length) next.series = series; else delete next.series;
   if (inspirationals.length) next.inspirationals = inspirationals; else delete next.inspirationals;
+  const ownOriginPath = local.origin?.videoPath;
+  const restoredOrigin = shared.origin
+    ? (ownOriginPath && isLocalVideo(ownOriginPath) && !shared.origin.videoPath ? { ...shared.origin, videoPath: ownOriginPath } : shared.origin)
+    : (ownOriginPath && isLocalVideo(ownOriginPath) ? { videoPath: ownOriginPath } : undefined);
+  if (restoredOrigin) next.origin = restoredOrigin; else delete next.origin;
   return next;
 }
 
@@ -184,8 +198,8 @@ export function mergeShared(base: SharedWorkspace | null, local: Workspace, remo
   // On the first sync the shared business name is kept, unless nothing has been shared yet.
   // Payloads from before 0.16 have no videos (and before 0.25 no series); those count as empty.
   const from = base ?? { businessName: mine.businessName, brands: [], accounts: [], channels: [], categories: [], videos: [], series: [], inspirationals: [] };
-  // An app from before series/inspirationals sends none: its side counts as unchanged, so this PC's data is kept.
-  const theirs = { ...remote, businessName: remote.businessName || mine.businessName, series: remote.series ?? from.series ?? [], inspirationals: remote.inspirationals ?? from.inspirationals ?? [] };
+  // An app from before series/inspirationals/origin sends none: its side counts as unchanged, so this PC's data is kept.
+  const theirs = { ...remote, businessName: remote.businessName || mine.businessName, series: remote.series ?? from.series ?? [], inspirationals: remote.inspirationals ?? from.inspirationals ?? [], origin: remote.origin ?? from.origin };
   const merged = mergeWorkspaces(from, sharedOf(mine), theirs);
   return withShared(mine, sharedOf(merged));
 }

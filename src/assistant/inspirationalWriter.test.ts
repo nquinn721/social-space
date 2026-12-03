@@ -24,6 +24,8 @@ describe('inspirational phrase writer', () => {
     expect(messages[1].content).toContain('gentle kindness');
     expect(messages[1].content).toContain('12000 views');
     expect(messages[1].content).toContain('Be kind to yourself.');
+    expect(phraseMessages({ brand: 'Bunny', pacing: 'mix' })[1].content).toContain('mix');
+    expect(phraseMessages({ brand: 'Bunny', pacing: 'single' })[1].content).toContain('single');
   });
 
   it('parses and cleans Grok JSON replies and strips hashtags or surrounding quotes', () => {

@@ -47,7 +47,8 @@ part of it working. Every Tauri command must also be listed in `src-tauri/build.
 
 | Concern | Start at |
 | --- | --- |
-| Navigation and pages | `src/App.tsx` (views from `VIEWS` in `src/model.ts`: Today, Brands, Calendar, Results, Comments), `src/pages/` |
+| Navigation and pages | `src/App.tsx` (views from `VIEWS` in `src/model.ts`: Today, Brands, Calendar, Results, Comments, How we started), `src/pages/` |
+| How we started (keepsake Day One story) | `src/pages/OriginPage.tsx`, `src/origin.css`, `Workspace.origin` in `src/model.ts` & `src-tauri/src/lib.rs` |
 | Brands, socials and login vault | `src/pages/AccountsPage.tsx`, `NewBrandModal.tsx`, `BrandAccounts.tsx`, `SignIns.tsx`, `brandStatus.ts`, `brands.ts`, `account_passwords.rs`, `backup.rs` |
 | Videos | `VideoLibrary.tsx`, `postDetails.ts`, `useVideoGenerations.ts`, `video_*.rs`, `VideoTextEditor.tsx` |
 | Posting, scheduling, results, comments (Ayrshare) | `ayrshare.rs`, `useAyrshare.tsx`, `postQueue.ts`, `calendar.ts`, `useResults.tsx`, `results.ts`, `posting.rs` |

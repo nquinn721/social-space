@@ -29,6 +29,8 @@ const MAX_SERIES: usize = 500;
 const MAX_SERIES_BYTES: usize = 400_000;
 /// Per-brand inspirational phrase banks can hold thousands of quotes plus clip/audio pools.
 const MAX_INSPIRATIONAL_BYTES: usize = 2_000_000;
+/// Keepsake "How we started" story (pinned video reference, date, and founder's note).
+const MAX_ORIGIN_BYTES: usize = 50_000;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
@@ -53,6 +55,9 @@ struct Workspace {
     /// How posting through Ayrshare runs: whether the queue schedules by itself, times, days, and slot mix.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     posting: Option<serde_json::Value>,
+    /// Keepsake "How we started" origin story (first inspirational video, date, and reminder note).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    origin: Option<serde_json::Value>,
 }
 
 /// A kind of video inside a brand, e.g. "Rabbit".
@@ -316,6 +321,11 @@ fn validate_workspace(workspace: &Workspace) -> Result<(), String> {
     }
     validate_series(workspace, &brand_ids)?;
     validate_inspirationals(workspace, &brand_ids)?;
+    if let Some(origin) = &workspace.origin {
+        if serde_json::to_vec(origin).map(|bytes| bytes.len()).unwrap_or(usize::MAX) > MAX_ORIGIN_BYTES {
+            return Err("The origin story note is too long to save.".into());
+        }
+    }
     let mut ids = HashSet::new();
     for account in &workspace.accounts {
         if account.id.trim().is_empty()
@@ -565,6 +575,7 @@ mod tests {
             series: vec![],
             inspirationals: vec![],
             posting: None,
+            origin: None,
         };
         let json = serde_json::to_string(&workspace).unwrap();
         assert_eq!(serde_json::from_str::<Workspace>(&json).unwrap(), workspace);
@@ -619,7 +630,7 @@ mod tests {
 
     #[test]
     fn accounts_must_belong_to_a_saved_brand() {
-        let mut workspace = Workspace { business_name: String::new(), brands: vec![Brand { id: "b".into(), name: "Massage With Mia".into(), notes: String::new(), image: None, ayrshare: None }], accounts: vec![account("one")], channels: vec![], categories: vec![], videos: vec![], series: vec![], inspirationals: vec![], posting: None };
+        let mut workspace = Workspace { business_name: String::new(), brands: vec![Brand { id: "b".into(), name: "Massage With Mia".into(), notes: String::new(), image: None, ayrshare: None }], accounts: vec![account("one")], channels: vec![], categories: vec![], videos: vec![], series: vec![], inspirationals: vec![], posting: None, origin: None };
         workspace.accounts[0].brand_id = Some("b".into());
         let json = serde_json::to_string(&workspace).unwrap();
         assert!(json.contains(r#""brandId":"b""#));
@@ -714,8 +725,27 @@ mod tests {
     }
 
     #[test]
+    fn origin_story_round_trips_and_old_workspaces_load_without_it() {
+        let old: Workspace = serde_json::from_value(serde_json::json!({"businessName": "SoftWings LLC", "accounts": []})).unwrap();
+        assert!(old.origin.is_none());
+        assert!(serde_json::to_value(&old).unwrap().get("origin").is_none());
+        let json = serde_json::json!({
+            "businessName": "SoftWings LLC",
+            "accounts": [],
+            "origin": {"startedAt": "2026-12-03", "videoId": "v1", "note": "Where it all began."}
+        });
+        let mut workspace: Workspace = serde_json::from_value(json).unwrap();
+        assert!(validate_workspace(&workspace).is_ok());
+        let saved = serde_json::to_value(&workspace).unwrap();
+        assert_eq!(saved["origin"]["startedAt"], "2026-12-03");
+        assert_eq!(saved["origin"]["note"], "Where it all began.");
+        workspace.origin = Some(serde_json::json!({"note": "x".repeat(MAX_ORIGIN_BYTES)}));
+        assert!(validate_workspace(&workspace).is_err(), "oversized origin note");
+    }
+
+    #[test]
     fn videos_must_be_in_a_category_of_their_brand() {
-        let mut workspace = Workspace { business_name: String::new(), brands: vec![Brand { id: "b".into(), name: "Mia".into(), notes: String::new(), image: None, ayrshare: None }], accounts: vec![], channels: vec![], categories: vec![VideoCategory { id: "c".into(), brand_id: "b".into(), name: "Rabbit".into(), defaults: None }], videos: vec![], series: vec![], inspirationals: vec![], posting: None };
+        let mut workspace = Workspace { business_name: String::new(), brands: vec![Brand { id: "b".into(), name: "Mia".into(), notes: String::new(), image: None, ayrshare: None }], accounts: vec![], channels: vec![], categories: vec![VideoCategory { id: "c".into(), brand_id: "b".into(), name: "Rabbit".into(), defaults: None }], videos: vec![], series: vec![], inspirationals: vec![], posting: None, origin: None };
         workspace.videos.push(Video { id: "v".into(), brand_id: "b".into(), category_id: "c".into(), title: "Bunny".into(), media_source: String::new(), caption: String::new(), posted: vec![Platform::Tiktok], created_at: 1, generation: None, details: None, prompt: None, links: Default::default(), posted_at: Default::default(), series_id: None, episode: None, text_edit: None, scheduled: Default::default(), media: None, inspirational_id: None, base_clip: None, queue_order: None });
         let json = serde_json::to_string(&workspace).unwrap();
         assert_eq!(serde_json::from_str::<Workspace>(&json).unwrap(), workspace);
@@ -729,7 +759,7 @@ mod tests {
 
     #[test]
     fn videos_can_carry_an_ai_generation_in_progress() {
-        let mut workspace = Workspace { business_name: String::new(), brands: vec![Brand { id: "b".into(), name: "Mia".into(), notes: String::new(), image: None, ayrshare: None }], accounts: vec![], channels: vec![], categories: vec![VideoCategory { id: "c".into(), brand_id: "b".into(), name: "Rabbit".into(), defaults: None }], videos: vec![], series: vec![], inspirationals: vec![], posting: None };
+        let mut workspace = Workspace { business_name: String::new(), brands: vec![Brand { id: "b".into(), name: "Mia".into(), notes: String::new(), image: None, ayrshare: None }], accounts: vec![], channels: vec![], categories: vec![VideoCategory { id: "c".into(), brand_id: "b".into(), name: "Rabbit".into(), defaults: None }], videos: vec![], series: vec![], inspirationals: vec![], posting: None, origin: None };
         let json = serde_json::json!({"id": "v", "brandId": "b", "categoryId": "c", "title": "Bunny", "generation": {"sourceId": "s", "sourceName": "Main", "provider": "kling", "taskId": "t1", "prompt": "a rabbit", "status": "working"}});
         workspace.videos.push(serde_json::from_value(json).unwrap());
         assert!(validate_workspace(&workspace).is_ok());
@@ -793,6 +823,7 @@ mod tests {
             series: vec![],
             inspirationals: vec![],
             posting: None,
+            origin: None,
         };
         write_workspace(&path, &workspace).unwrap();
         assert_eq!(read_workspace(&path).unwrap(), workspace);

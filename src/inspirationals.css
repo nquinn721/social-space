@@ -23,6 +23,7 @@
 .insp-pill.state-scheduled, .insp-pill.state-queued { border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); color: var(--accent); }
 .insp-pill.state-failed { border-color: color-mix(in srgb, var(--danger) 50%, var(--border)); color: var(--danger); }
 .insp-tag { color: var(--text-3); }
+.insp-schedule-note { color: var(--text-2); }
 .insp-metrics { color: var(--text-2); font-weight: 600; }
 .insp-phrase-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .insp-phrase-actions .starred { color: #f5b942; }
@@ -35,7 +36,12 @@
 .insp-hidden-video { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .insp-canvas { width: 100%; height: 100%; object-fit: cover; display: block; }
 .insp-stage-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 18px; color: var(--text-3); font-size: 12.5px; }
-.insp-preview-caption { margin: 0; font-size: 12px; }
+.insp-preview-caption { margin: 0; font-size: 12px; text-align: center; }
+.insp-beats { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.insp-beat { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2); font-size: 12px; font-weight: 600; cursor: pointer; }
+.insp-beat small { font-weight: 400; color: var(--text-3); font-size: 11px; }
+.insp-beat.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--text); }
+.insp-pacing-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--text-2); }
 .insp-library-pick select { width: 100%; font-size: 12.5px; }
 .insp-chip-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
 .insp-chip-list li { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); font-size: 12.5px; }

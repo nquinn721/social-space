@@ -42,16 +42,18 @@ describe('workspace account management', () => {
     expect(screen.getByText('Updates managed by Ava.')).toBeInTheDocument();
   });
 
-  it('has the six pages in the sidebar and saves Settings without losing the workspace', async () => {
+  it('has the main pages in the sidebar and saves Settings without losing the workspace', async () => {
     const brands = [{ id: 'b1', name: 'Bunny', notes: '' }];
     vi.mocked(service.loadWorkspace).mockResolvedValue({ businessName: 'Example LLC', brands, accounts: [], channels: [] });
     const user = userEvent.setup();
     render(<App />);
     const nav = screen.getByRole('navigation', { name: 'Main navigation' });
-    expect(within(nav).getAllByRole('button').map((item) => item.getAttribute('aria-label'))).toEqual(['Today', 'Brands', 'Calendar', 'Results', 'Comments']);
+    expect(within(nav).getAllByRole('button').map((item) => item.getAttribute('aria-label'))).toEqual(['Today', 'Brands', 'Calendar', 'Results', 'Comments', 'How we started']);
     expect(screen.queryByRole('button', { name: 'Inbox' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add an existing account' })).not.toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'Today' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'How we started' }));
+    expect(await screen.findByRole('heading', { name: 'How we started' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Settings' }));
     const name = screen.getByLabelText('Business or LLC name');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled());

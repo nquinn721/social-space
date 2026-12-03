@@ -1,7 +1,7 @@
 import type { Channel } from './channelModel';
 export type Platform = 'x' | 'instagram' | 'tiktok' | 'youtube' | 'facebook';
-export type View = 'today' | 'brands' | 'calendar' | 'results' | 'comments' | 'updates' | 'settings';
-export const VIEWS: View[] = ['today', 'brands', 'calendar', 'results', 'comments', 'updates', 'settings'];
+export type View = 'today' | 'brands' | 'calendar' | 'results' | 'comments' | 'origin' | 'updates' | 'settings';
+export const VIEWS: View[] = ['today', 'brands', 'calendar', 'results', 'comments', 'origin', 'updates', 'settings'];
 /** identity: where name and username are edited (Instagram's Accounts Center). */
 export type PlatformAction = 'create' | 'addProfile' | 'manage' | 'post' | 'developer' | 'identity';
 /** platformId: the account's own ID on the social (e.g. the Instagram account ID), when known. */
@@ -61,6 +61,7 @@ export type InspirationalPhrase = {
   videoId?: string;
   createdAt: number;
 };
+export type InspirationalPacing = 'two-beat' | 'mix' | 'single';
 /** Saved typography, pacing, and anti-duplicate preset for a brand's Inspirationals. */
 export type InspirationalStyle = {
   position: TextPosition;
@@ -73,6 +74,8 @@ export type InspirationalStyle = {
   autoVary: boolean;
   /** Show Hook (Beat 1) -> Quote (Beat 2) when a phrase has a hook. */
   twoBeat: boolean;
+  /** Grok generation pacing mode: 'two-beat' (default), 'mix' (both 1-beat & 2-beat), or 'single'. */
+  pacing?: InspirationalPacing;
   /** Show TikTok/Reels/Shorts UI safe-zone guides in the live preview. */
   showSafeZone: boolean;
 };
@@ -136,7 +139,22 @@ export type Series = {
   characters: SeriesCharacter[]; episodes: SeriesEpisode[];
   sourceId?: string; aspectRatio: string; duration: number; createdAt: number;
 };
-export type Workspace = { businessName: string; brands: Brand[]; accounts: Account[]; channels: Channel[]; categories?: VideoCategory[]; videos?: Video[]; series?: Series[]; inspirationals?: BrandInspirationals[]; posting?: PostingSettings };
+/** Keepsake "How we started" story: the company's first inspirational video, date, and founder's reminder. */
+export type OriginStory = {
+  /** Optional Day One date (YYYY-MM-DD); falls back to the pinned video's creation date. */
+  startedAt?: string;
+  /** Pinned library video ID; when unset, the earliest inspirational video is featured automatically. */
+  videoId?: string;
+  /** Optional local video file path on this PC if the keepsake clip is not in the library. */
+  videoPath?: string;
+  /** Optional custom Beat 1 hook override for the Day One card. */
+  hook?: string;
+  /** Optional custom quote override for the Day One card. */
+  quote?: string;
+  /** Founder's reminder / "Why we started" note. */
+  note?: string;
+};
+export type Workspace = { businessName: string; brands: Brand[]; accounts: Account[]; channels: Channel[]; categories?: VideoCategory[]; videos?: Video[]; series?: Series[]; inspirationals?: BrandInspirationals[]; posting?: PostingSettings; origin?: OriginStory };
 export const EMPTY_WORKSPACE: Workspace = { businessName: '', brands: [], accounts: [], channels: [] };
 export const PLATFORMS: { id: Platform; name: string; description: string; color: string; mark: string; postLabel: string }[] = [
   { id: 'instagram', name: 'Instagram', description: 'Photos, reels & stories', color: '#fa5a8d', mark: '◎', postLabel: 'Open Instagram' },

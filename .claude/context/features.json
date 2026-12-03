@@ -228,7 +228,7 @@
   {
     "id": "navigation",
     "notes": [
-      "Each top-nav entry's menu label is owned by the feature behind it (overview = Today, accounts = Brands, calendar, results, comments, settings). There is no Inbox page since 0.40.0: verification codes pop up during sign-up."
+      "Each top-nav entry's menu label is owned by the feature behind it (overview = Today, accounts = Brands, calendar, results, comments, origin = How we started, settings). There is no Inbox page since 0.40.0: verification codes pop up during sign-up."
     ],
     "paths": [
       "src/App.tsx",
@@ -237,7 +237,7 @@
       "src/main.tsx",
       "src/SidebarStatus.tsx"
     ],
-    "summary": "App shell: the side nav (Today, Brands, Calendar, Results, Comments; Updates and Settings at the bottom with the Ayrshare status pill), the views from VIEWS in model.ts, messages and the brand page routing (brand tabs Videos, Stories, Schedule, Results, Socials)",
+    "summary": "App shell: the side nav (Today, Brands, Calendar, Results, Comments, How we started; Updates and Settings at the bottom with the Ayrshare status pill), the views from VIEWS in model.ts, messages and the brand page routing (brand tabs Videos, Stories, Inspirationals, Schedule, Results, Socials)",
     "terms": [
       "view",
       "nav",
@@ -573,6 +573,36 @@
       "comments",
       "reply",
       "grok draft"
+    ]
+  },
+  {
+    "id": "origin",
+    "menu": [
+      "How we started"
+    ],
+    "notes": [
+      "Keepsake 'How we started' sidebar page (OriginPage.tsx, origin.css): automatically features the workspace's first inspirational video (or a pinned video/file saved in Workspace.origin), displays its quote, Day One date, launch platforms, editable 'Why we started' founder reminder, and live 'How far we've come' milestone totals."
+    ],
+    "paths": [
+      "src/pages/OriginPage.tsx",
+      "src/origin.css",
+      "src/model.ts",
+      "src/workspaceSync.ts",
+      "src-tauri/src/lib.rs"
+    ],
+    "screens": [
+      {
+        "name": "How we started",
+        "path": "src/pages/OriginPage.tsx"
+      }
+    ],
+    "summary": "How we started page: keepsake showcase of the company's first inspirational video, editable founder's reminder, and growth milestones",
+    "terms": [
+      "how we started",
+      "origin",
+      "day one",
+      "first video",
+      "keepsake"
     ]
   }
 ]

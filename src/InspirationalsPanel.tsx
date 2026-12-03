@@ -3,9 +3,9 @@ import {
   CheckSquare, Film, Layers, Loader2, Music, Pause, Pencil, Play, Plus, RefreshCw,
   Search, Send, Sparkles, Square, Star, Trash2, TrendingUp, X,
 } from 'lucide-react';
-import type { Brand, BrandInspirationals, InspirationalPhrase, InspirationalStyle, Workspace } from './model';
+import { getPlatform, type Brand, type BrandInspirationals, type InspirationalPacing, type InspirationalPhrase, type InspirationalStyle, type Workspace } from './model';
 import {
-  brandInspirationals, buildInspirationalVideo, ensureInspirationalCategory, fileLabel, mergePhrases,
+  brandInspirationals, buildInspirationalVideo, effectivePacing, ensureInspirationalCategory, fileLabel, mergePhrases,
   overlaysForPhrase, phraseStatus, pickClipFromPool, pickTrackFromPool, topPerformingPhrases,
   withBrandInspirationals, type PhraseLifecycle,
 } from './inspirationals';
@@ -14,7 +14,8 @@ import {
   ANIMATIONS, COLORS, drawOverlays, drawSafeZone, drawVideoFrame, FONTS, generateVariation,
   NEUTRAL_VARIATION, POSITIONS, probeVideoDuration, renderVideo, round, SIZES, type VideoVariation,
 } from './textOverlays';
-import { audioPreviewUrl, chooseAudioFiles, chooseVideoFiles, isLocalVideo, saveEditedVideo, videoPreviewUrl } from './videoFileService';
+import { audioPreviewUrl, chooseAudioFiles, chooseVideoFiles, isLocalVideo, openVideoFile, saveEditedVideo, videoPreviewUrl } from './videoFileService';
+import { whenLabel } from './postQueue';
 import { compact } from './results';
 import { useResults } from './useResults';
 import { errorText } from './ui';
@@ -81,6 +82,7 @@ export default function InspirationalsPanel({ workspace, brand, loaded, busy, on
   const [previewSrc, setPreviewSrc] = useState('');
   const [previewDuration, setPreviewDuration] = useState(8);
   const [playing, setPlaying] = useState(false);
+  const [previewBeat, setPreviewBeat] = useState(0);
   const [previewVariation, setPreviewVariation] = useState<VideoVariation>(() => config.style.autoVary ? generateVariation() : NEUTRAL_VARIATION);
 
   const abortRef = useRef<AbortController | null>(null);
@@ -133,6 +135,12 @@ export default function InspirationalsPanel({ workspace, brand, loaded, busy, on
   styleRef.current = config.style;
   const variationRef = useRef(previewVariation);
   variationRef.current = config.style.autoVary ? previewVariation : NEUTRAL_VARIATION;
+  const beatRef = useRef(previewBeat);
+  beatRef.current = previewBeat;
+
+  useEffect(() => {
+    setPreviewBeat(0);
+  }, [activePhrase?.id, previewOverlays.length]);
 
   useEffect(() => {
     if (!clipForPreview) { setPreviewSrc(''); return; }
@@ -159,9 +167,15 @@ export default function InspirationalsPanel({ workspace, brand, loaded, busy, on
         }
         const ctx = canvas.getContext('2d');
         if (ctx) {
+          const overlays = overlaysRef.current;
+          const activeBeat = overlays[Math.min(beatRef.current, Math.max(0, overlays.length - 1))];
+          // While paused, render the selected beat at its full-opacity midpoint so text is immediately visible.
+          const sampleTime = player.paused && activeBeat
+            ? activeBeat.start + (activeBeat.end - activeBeat.start) * 0.5
+            : player.currentTime;
           ctx.clearRect(0, 0, canvas.width, canvas.height);
           drawVideoFrame(ctx, player, canvas.width, canvas.height, variationRef.current);
-          drawOverlays(ctx, overlaysRef.current, player.currentTime, canvas.width, canvas.height);
+          drawOverlays(ctx, overlays, sampleTime, canvas.width, canvas.height);
           if (styleRef.current.showSafeZone) drawSafeZone(ctx, canvas.width, canvas.height);
         }
       }
@@ -188,12 +202,14 @@ export default function InspirationalsPanel({ workspace, brand, loaded, busy, on
     setGenerating(mode); setError(''); setNote('');
     try {
       const trimmedDirection = direction.trim();
+      const pacing = effectivePacing(config.style);
       const drafts = await generateInspirationalPhrases({
         brand: brand.name,
         notes: brand.notes,
         direction: trimmedDirection,
         count: 10,
-        twoBeat: config.style.twoBeat,
+        pacing,
+        twoBeat: pacing !== 'single',
         avoid: config.phrases.map((item) => item.text),
         topPerformers: mode === 'top' ? topPerformers : undefined,
       });
@@ -486,10 +502,15 @@ export default function InspirationalsPanel({ workspace, brand, loaded, busy, on
           <p>{counts.total === 0 ? 'Click Generate 10 phrases to fill your bank with Grok, or add your own quotes.' : 'Try switching filters or clearing the search box.'}</p>
         </div> : <ul className="insp-phrase-list" aria-label="Saved phrases">
           {shownPhrases.map((phrase) => {
-            const info = statuses.get(phrase.id) ?? { state: 'unused' as const, metrics: { views: 0, likes: 0, comments: 0, shares: 0 }, hasMetrics: false };
+            const info = statuses.get(phrase.id) ?? { state: 'unused' as const, metrics: { views: 0, likes: 0, comments: 0, shares: 0 }, hasMetrics: false, platforms: [] };
             const checked = selectedIds.includes(phrase.id);
             const isActive = activePhrase?.id === phrase.id;
             const isEditing = editingId === phrase.id && editDraft;
+            const canWatch = Boolean(info.video && isLocalVideo(info.video.mediaSource));
+            const socialNames = info.platforms.map((platform) => getPlatform(platform).name).join(', ');
+            const scheduleNote = info.state === 'scheduled' && info.scheduledAt
+              ? `${whenLabel(info.scheduledAt)}${socialNames ? ` · ${socialNames}` : ''}`
+              : info.state === 'posted' && socialNames ? socialNames : '';
             return <li key={phrase.id} className={`insp-phrase ${isActive ? 'active' : ''} state-${info.state}`}>
               {isEditing ? <form className="insp-edit-form" onSubmit={(event) => void savePhraseEdit(event, phrase.id)}>
                 <div className="field-row">
@@ -515,6 +536,7 @@ export default function InspirationalsPanel({ workspace, brand, loaded, busy, on
                   <p className="insp-quote">{phrase.text}</p>
                   <div className="insp-meta">
                     <span className={`insp-pill state-${info.state}`}>{STATE_TEXT[info.state]}</span>
+                    {scheduleNote && <span className="insp-schedule-note">{scheduleNote}</span>}
                     {phrase.tag && <span className="insp-tag">#{phrase.tag}</span>}
                     {info.hasMetrics && <span className="insp-metrics">{compact(info.metrics.views)} views · {compact(info.metrics.likes)} likes</span>}
                   </div>
@@ -522,10 +544,13 @@ export default function InspirationalsPanel({ workspace, brand, loaded, busy, on
                 <div className="insp-phrase-actions">
                   <button type="button" className={`icon-button ${phrase.starred ? 'starred' : ''}`} aria-label={phrase.starred ? 'Unstar phrase' : 'Star phrase'} onClick={() => void toggleStar(phrase)}><Star size={14}/></button>
                   <button type="button" className="icon-button" aria-label={`Edit "${phrase.text}"`} disabled={disabled} onClick={() => startEdit(phrase)}><Pencil size={14}/></button>
-                  <button type="button" className="outline-button small-button" disabled={disabled || !config.baseClips.length} title={!config.baseClips.length ? 'Add a base video clip first' : 'Render and add to schedule'}
+                  {canWatch ? <button type="button" className="outline-button small-button" title="Watch rendered video"
+                    onClick={() => void openVideoFile(info.video!.mediaSource).catch((reason) => setError(errorText(reason, 'Could not open the rendered video.')))}>
+                    <Play size={12}/> Watch
+                  </button> : <button type="button" className="outline-button small-button" disabled={disabled || !config.baseClips.length} title={!config.baseClips.length ? 'Add a base video clip first' : 'Render and add to schedule'}
                     onClick={() => void renderAndQueue([phrase], clipForPreview)}>
                     <Send size={12}/> Queue
-                  </button>
+                  </button>}
                   <button type="button" className="icon-button" aria-label={`Delete "${phrase.text}"`} disabled={disabled} onClick={() => void deletePhrase(phrase)}><Trash2 size={14}/></button>
                 </div>
               </>}
@@ -556,7 +581,24 @@ export default function InspirationalsPanel({ workspace, brand, loaded, busy, on
               <span>{config.baseClips.length ? 'Preview loads in the desktop app.' : 'Add a base video below to preview your quotes.'}</span>
             </div>}
           </div>
-          {activePhrase && <p className="footnote insp-preview-caption">Previewing: {activePhrase.hook ? `${activePhrase.hook} → ` : ''}{activePhrase.text}</p>}
+          {previewOverlays.length > 0 && <div className="insp-beats" role="group" aria-label="Preview beats">
+            {previewOverlays.map((beat, index) => {
+              const selected = Math.min(previewBeat, previewOverlays.length - 1) === index;
+              return <button key={beat.id} type="button" className={selected ? 'insp-beat on' : 'insp-beat'} aria-pressed={selected}
+                onClick={() => {
+                  setPreviewBeat(index);
+                  if (videoRef.current) videoRef.current.currentTime = playing ? beat.start : beat.start + (beat.end - beat.start) * 0.5;
+                }}>
+                <span>{previewOverlays.length === 1 ? 'Quote' : `Beat ${index + 1}`}</span>
+                <small>{beat.start.toFixed(1)}–{beat.end.toFixed(1)}s</small>
+              </button>;
+            })}
+          </div>}
+          {previewOverlays[Math.min(previewBeat, Math.max(0, previewOverlays.length - 1))] && (
+            <p className="footnote insp-preview-caption">
+              &ldquo;{previewOverlays[Math.min(previewBeat, previewOverlays.length - 1)].text}&rdquo;
+            </p>
+          )}
         </div>
 
         <div className="card insp-pool-card">
@@ -613,7 +655,15 @@ export default function InspirationalsPanel({ workspace, brand, loaded, busy, on
               <button type="button" aria-pressed={config.style.style === 'box'} disabled={disabled} onClick={() => updateStyle({ style: 'box' })}>Box</button>
             </div>
           </div>
-          <label className="toggle-row"><input type="checkbox" checked={config.style.twoBeat} disabled={disabled} onChange={(event) => updateStyle({ twoBeat: event.target.checked })}/> 2-beat pacing (Hook → Quote)</label>
+          <div className="insp-pacing-row">
+            <span>Quote pacing</span>
+            <div className="segmented mini" role="group" aria-label="Quote pacing">
+              {([['two-beat', '2-beat'], ['mix', 'Mix'], ['single', '1-beat']] as [InspirationalPacing, string][]).map(([mode, label]) => (
+                <button key={mode} type="button" aria-pressed={effectivePacing(config.style) === mode} disabled={disabled}
+                  onClick={() => updateStyle({ pacing: mode, twoBeat: mode !== 'single' })}>{label}</button>
+              ))}
+            </div>
+          </div>
           <label className="toggle-row"><input type="checkbox" checked={config.style.autoVary} disabled={disabled} onChange={(event) => updateStyle({ autoVary: event.target.checked })}/> Auto micro-variations (zoom, flip, speed, trim)</label>
           <label className="toggle-row"><input type="checkbox" checked={config.style.showSafeZone} disabled={disabled} onChange={(event) => updateStyle({ showSafeZone: event.target.checked })}/> Show Reels / TikTok / Shorts safe area</label>
         </div>
@@ -629,7 +679,7 @@ export default function InspirationalsPanel({ workspace, brand, loaded, busy, on
           </div> : <div className="insp-submit-buttons">
             <button type="button" className="primary-button" disabled={disabled || !activePhrase || !config.baseClips.length}
               onClick={() => activePhrase && void renderAndQueue([activePhrase], clipForPreview)}>
-              <Send size={15}/> Render &amp; add to schedule
+              <Send size={15}/> {activePhrase && (statuses.get(activePhrase.id)?.state ?? 'unused') !== 'unused' ? 'Render another copy' : 'Render & add to schedule'}
             </button>
             {selectedPhrases.length > 0 && <button type="button" className="outline-button" disabled={disabled || !config.baseClips.length}
               onClick={() => void renderAndQueue(selectedPhrases)}>

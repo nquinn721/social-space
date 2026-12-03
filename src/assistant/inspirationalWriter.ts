@@ -1,4 +1,5 @@
 import { chat, loadSettings, type ChatMessage } from './grokClient';
+import type { InspirationalPacing } from '../model';
 import type { PhraseDraft, TopPhrase } from '../inspirationals';
 
 export type PhraseGenerationRequest = {
@@ -6,6 +7,9 @@ export type PhraseGenerationRequest = {
   notes?: string;
   direction?: string;
   count?: number;
+  /** Pacing style: 'two-beat' (1 short line -> 1 short line), 'mix' (both 2-beat & 1-beat), or 'single' (1 line). */
+  pacing?: InspirationalPacing;
+  /** Legacy flag kept for compatibility; used when `pacing` is omitted. */
   twoBeat?: boolean;
   /** Existing saved phrase texts to avoid repeating. */
   avoid?: string[];
@@ -13,14 +17,18 @@ export type PhraseGenerationRequest = {
   topPerformers?: TopPhrase[];
 };
 
-const MAX_HOOK = 65;
-const MAX_QUOTE = 150;
+const MAX_HOOK = 58;
+const MAX_QUOTE = 90;
 
-export const INSPIRATIONAL_GUIDE = `You write short, shareable inspirational quote overlays for vertical short-form videos (TikTok, Instagram Reels, YouTube Shorts).
-Rules:
-- Keep every quote punchy, human, emotionally resonant, and easy to read in 3-5 seconds (under ${MAX_QUOTE} characters).
+export const INSPIRATIONAL_GUIDE = `You write calm, effortless-to-read inspirational quote overlays for 6-10 second vertical short-form videos (TikTok, Instagram Reels, YouTube Shorts).
+CRITICAL READING-SPEED RULES:
+- ONE short thought per screen. NEVER put two sentences separated by a period inside the same field!
+- Each screen must fit comfortably on 1-2 lines (4 to 9 words, under ${MAX_HOOK} characters for Beat 1, under ${MAX_QUOTE} characters for Beat 2 / single quote) so viewers read it easily without rushing.
 - Never sound cheesy, generic, or robotic. Avoid cliches like "Believe in yourself" or "Dream big".
-- When 2-beat mode is requested, include a short scroll-stopping "hook" (3-7 words, under ${MAX_HOOK} characters) that leads naturally into "text" (the payoff quote). When 2-beat mode is off, omit or leave "hook" empty.
+- Pacing modes:
+  * "two-beat": "hook" is ONE short setup sentence (4-7 words), and "text" is ONE short payoff sentence (4-9 words). Together they form one smooth two-part thought. Example: {"hook":"Not every chapter needs an audience.","text":"Some growth only happens in private."}
+  * "single": "hook" is empty "", and "text" is ONE short standalone sentence (6-11 words) that stays on screen the whole video.
+  * "mix": roughly 60% two-beat (hook + single payoff sentence) and 40% single (empty hook + single standalone sentence).
 - Include a short 1-2 word lowercase "tag" (theme/mood like "kindness", "focus", "calm", "resilience").
 - Include a short social "caption" (1-2 warm sentences, no hashtags) and 3-5 concise "hashtags" (words only, no # sign).
 - No hashtags inside "hook" or "text". Never wrap quotes in surrounding quotation marks.
@@ -28,10 +36,16 @@ Reply with ONLY one JSON object: {"phrases":[{"hook":"...","text":"...","tag":".
 
 export function phraseMessages(request: PhraseGenerationRequest): ChatMessage[] {
   const count = Math.max(1, Math.min(25, request.count ?? 10));
+  const pacing: InspirationalPacing = request.pacing ?? (request.twoBeat === false ? 'single' : 'two-beat');
   const lines = [`Brand: ${request.brand}`];
   if (request.notes?.trim()) lines.push(`About the brand: ${request.notes.trim().slice(0, 1200)}`);
   if (request.direction?.trim()) lines.push(`Theme / vibe: ${request.direction.trim().slice(0, 800)}`);
-  lines.push(`2-beat Hook -> Payoff mode: ${request.twoBeat ? 'ON (include a short scroll-stopping hook + payoff quote)' : 'OFF (single punchy quote, empty hook)'}.`);
+  const pacingDesc = pacing === 'two-beat'
+    ? 'two-beat (Beat 1 = one short 4-7 word setup line in "hook", Beat 2 = one short 4-9 word payoff sentence in "text"; NEVER put two sentences in "text")'
+    : pacing === 'mix'
+      ? 'mix (about 60% two-beat with one short line in "hook" + one short sentence in "text", and 40% single with empty "hook" + one short 6-11 word sentence in "text")'
+      : 'single (empty "hook", and ONE short 6-11 word standalone sentence in "text")';
+  lines.push(`Pacing mode: ${pacingDesc}.`);
   if (request.topPerformers?.length) {
     lines.push('These past quotes performed best with viewers — match their rhythm, emotional pull, and angle while writing fresh ideas:');
     for (const item of request.topPerformers) {
