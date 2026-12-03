@@ -434,14 +434,16 @@ export async function renderVideo(
     onProgress(clamp(elapsed / span));
     if (endTime < duration - 0.05 && video.currentTime >= endTime) finishTrim?.();
   };
-  const loop = () => { if (!running) return; draw(); if ('requestVideoFrameCallback' in video) video.requestVideoFrameCallback(loop); else requestAnimationFrame(loop); };
+  // Drive canvas frames at a steady 30 fps (rather than waiting for source video frames, which can dip
+  // below TikTok's 23 fps minimum on slower AI clips or slight playbackRate variations).
+  let frameTimer: number | null = null;
   try {
     video.currentTime = trimStart;
     if (trimStart > 0) await once(video, 'seeked', 5000).catch(() => undefined);
     draw();
     await audio.resume();
     recorder.start(1000);
-    loop();
+    frameTimer = window.setInterval(() => { if (running) draw(); }, 1000 / 30);
     const ended = new Promise<void>((resolve, reject) => {
       finishTrim = resolve;
       video.onended = () => resolve();
@@ -455,6 +457,7 @@ export async function renderVideo(
     draw();
   } finally {
     running = false;
+    if (frameTimer !== null) window.clearInterval(frameTimer);
     video.pause();
     if (music) { music.pause(); music.removeAttribute('src'); music.load(); }
     if (recorder.state !== 'inactive') recorder.stop();

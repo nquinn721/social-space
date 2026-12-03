@@ -187,7 +187,14 @@ export function AyrshareProvider({ workspace, loaded, update, notify, children }
     await update((current) => mapVideo(current, videoId, (item) => withoutPost(item, platform)));
   }
   async function retry(videoId: string, platform: Platform) {
-    await update((current) => mapVideo(current, videoId, (item) => item.scheduled?.[platform]?.state === 'failed' ? withoutPost(item, platform) : item));
+    await update((current) => mapVideo(current, videoId, (item) => {
+      if (item.scheduled?.[platform]?.state !== 'failed') return item;
+      const cleared = withoutPost(item, platform);
+      // Drop any cached Ayrshare upload URL for local files so a re-encoded/fixed clip uploads fresh on retry.
+      if (!isLocalVideo(item.mediaSource)) return cleared;
+      const { media: _stale, ...fresh } = cleared;
+      return fresh;
+    }));
   }
   const sync = useCallback(async (brandId: string) => {
     const history = await postHistory(brandId);

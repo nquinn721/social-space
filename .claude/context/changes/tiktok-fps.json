@@ -1,0 +1,42 @@
+{
+  "branch": "tiktok-fps",
+  "summary": "Normalize rendered Inspirational and text-overlay videos to constant 30 fps H.264 MP4 (fixing TikTok frame_rate_check_failed), drive renderVideo at a steady 30 fps interval, and refresh cached local media uploads on Retry (0.43.2).",
+  "features": [
+    "inspirationals",
+    "posting",
+    "updates",
+    "video-library"
+  ],
+  "spots": [
+    {
+      "path": "src-tauri/src/video_files.rs",
+      "why": "Automatically normalize saved MediaRecorder clips to constant 30 fps yuv420p H.264 MP4 with faststart via ffmpeg when installed, with clean fallback and unit tests"
+    },
+    {
+      "path": "src/textOverlays.ts",
+      "why": "Drive canvas frames during renderVideo on a steady 30 fps interval instead of requestVideoFrameCallback so captures stay above TikTok's 23 fps minimum"
+    },
+    {
+      "path": "src/useAyrshare.tsx",
+      "why": "Clear stale cached Ayrshare upload URLs for local videos on Retry so re-encoded/fixed files upload fresh"
+    },
+    {
+      "path": "package.json",
+      "why": "Bump version to 0.43.2 via app-version"
+    },
+    {
+      "path": "hub-app.json",
+      "why": "Bump version to 0.43.2 via app-version"
+    },
+    {
+      "path": "src-tauri/tauri.conf.json",
+      "why": "Bump version to 0.43.2 via app-version"
+    },
+    {
+      "path": "src-tauri/Cargo.toml",
+      "why": "Bump version to 0.43.2 via app-version"
+    }
+  ],
+  "changes": [],
+  "kept": []
+}

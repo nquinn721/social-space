@@ -112,6 +112,102 @@ fn unique_file(dir: &Path, name: &str, ext: &str) -> PathBuf {
     path
 }
 
+/// Locates `ffmpeg` on PATH or in standard Windows package folders (WinGet, Chocolatey, C:\ffmpeg).
+fn find_ffmpeg() -> Option<PathBuf> {
+    let exe = if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" };
+    if let Some(paths) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&paths) {
+            let candidate = dir.join(exe);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    #[cfg(windows)]
+    {
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            let winget = PathBuf::from(local).join("Microsoft").join("WinGet").join("Links").join("ffmpeg.exe");
+            if winget.is_file() {
+                return Some(winget);
+            }
+        }
+        for fallback in [r"C:\ProgramData\chocolatey\bin\ffmpeg.exe", r"C:\ffmpeg\bin\ffmpeg.exe"] {
+            let path = PathBuf::from(fallback);
+            if path.is_file() {
+                return Some(path);
+            }
+        }
+    }
+    None
+}
+
+/// Re-encodes a MediaRecorder recording to constant 30 fps H.264 (`yuv420p`, `+faststart`) MP4 so
+/// TikTok (which strictly requires 23-60 fps CFR), Instagram Reels, YouTube Shorts and Facebook accept it.
+fn normalize_video_with_ffmpeg(ffmpeg: &Path, input: &Path, output: &Path) -> Result<(), String> {
+    let mut command = std::process::Command::new(ffmpeg);
+    command
+        .args(["-y", "-v", "error", "-i"])
+        .arg(input)
+        .args([
+            "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2:out_range=tv,fps=30,format=yuv420p",
+            "-fps_mode", "cfr",
+            "-r", "30",
+            "-c:v", "libx264",
+            "-preset", "veryfast",
+            "-crf", "20",
+            "-pix_fmt", "yuv420p",
+            "-color_range", "tv",
+            "-c:a", "aac",
+            "-b:a", "160k",
+            "-ar", "48000",
+            "-movflags", "+faststart",
+        ])
+        .arg(output);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    let status = command.status().map_err(|e| format!("Could not run ffmpeg: {e}"))?;
+    if !status.success() {
+        return Err("ffmpeg could not normalize the recorded video.".into());
+    }
+    let len = std::fs::metadata(output).map(|m| m.len()).unwrap_or(0);
+    if len == 0 {
+        return Err("ffmpeg wrote an empty video file.".into());
+    }
+    Ok(())
+}
+
+/// Writes recorded bytes into `dir`, normalizing to constant 30 fps MP4 whenever `ffmpeg` is available.
+/// Falls back to saving the raw bytes cleanly if `ffmpeg` is missing or declines the input.
+fn finalize_edited_video(dir: &Path, safe_title: &str, ext: &str, bytes: &[u8], ffmpeg: Option<&Path>) -> Result<PathBuf, String> {
+    let raw_target = unique_file(dir, safe_title, ext);
+    let raw_part = raw_target.with_extension(format!("raw.{ext}"));
+    std::fs::write(&raw_part, bytes).map_err(|e| format!("Could not save the video: {e}"))?;
+
+    if let Some(ffmpeg_bin) = ffmpeg {
+        let mp4_target = unique_file(dir, safe_title, "mp4");
+        let norm_part = mp4_target.with_extension("norm.mp4");
+        if normalize_video_with_ffmpeg(ffmpeg_bin, &raw_part, &norm_part).is_ok() {
+            let _ = std::fs::remove_file(&raw_part);
+            if let Err(e) = std::fs::rename(&norm_part, &mp4_target) {
+                let _ = std::fs::remove_file(&norm_part);
+                return Err(format!("Could not save the video: {e}"));
+            }
+            return Ok(mp4_target);
+        }
+        let _ = std::fs::remove_file(&norm_part);
+    }
+
+    if let Err(e) = std::fs::rename(&raw_part, &raw_target) {
+        let _ = std::fs::remove_file(&raw_part);
+        return Err(format!("Could not save the video: {e}"));
+    }
+    Ok(raw_target)
+}
+
 /// Saves a video recorded by the text editor into `Videos\SocialSpace\<brand>\<category>` and returns its path.
 /// The body is the file's bytes; the `x-video` header names the brand, category, title and type.
 #[tauri::command]
@@ -134,13 +230,9 @@ pub fn save_edited_video(app: AppHandle, request: tauri::ipc::Request<'_>) -> Re
         .join(crate::video_gen::safe_name(&meta.brand, "Brand"))
         .join(crate::video_gen::safe_name(&meta.category, "Category"));
     std::fs::create_dir_all(&dir).map_err(|e| format!("Could not create {}: {e}", dir.display()))?;
-    let path = unique_file(&dir, &crate::video_gen::safe_name(&meta.title, "Video with text"), &meta.ext);
-    let partial = path.with_extension(format!("{}.part", meta.ext));
-    std::fs::write(&partial, bytes).map_err(|e| format!("Could not save the video: {e}"))?;
-    if let Err(e) = std::fs::rename(&partial, &path) {
-        let _ = std::fs::remove_file(&partial);
-        return Err(format!("Could not save the video: {e}"));
-    }
+    let safe_title = crate::video_gen::safe_name(&meta.title, "Video with text");
+    let ffmpeg = find_ffmpeg();
+    let path = finalize_edited_video(&dir, &safe_title, &meta.ext, bytes, ffmpeg.as_deref())?;
     Ok(path.to_string_lossy().into_owned())
 }
 
@@ -272,5 +364,57 @@ mod tests {
         assert_eq!(plain_path(Path::new(r"\\?\C:\Videos\a.mp4")), PathBuf::from(r"C:\Videos\a.mp4"));
         assert_eq!(plain_path(Path::new(r"\\?\UNC\server\share\a.mp4")), PathBuf::from(r"\\server\share\a.mp4"));
         assert_eq!(plain_path(Path::new(r"C:\a.mp4")), PathBuf::from(r"C:\a.mp4"));
+    }
+
+    #[test]
+    fn finalize_edited_video_falls_back_cleanly_without_or_on_failed_ffmpeg() {
+        let dir = tempfile::tempdir().unwrap();
+        let saved = finalize_edited_video(dir.path(), "Clip", "mp4", b"raw-bytes", None).unwrap();
+        assert_eq!(saved, dir.path().join("Clip.mp4"));
+        assert_eq!(std::fs::read(&saved).unwrap(), b"raw-bytes");
+
+        // Even when ffmpeg exists, invalid bytes fall back cleanly without leaving temp files behind.
+        let fallback = finalize_edited_video(dir.path(), "Bad", "webm", b"not-a-real-video", find_ffmpeg().as_deref()).unwrap();
+        assert_eq!(fallback, dir.path().join("Bad.webm"));
+        assert_eq!(std::fs::read(&fallback).unwrap(), b"not-a-real-video");
+        let entries: Vec<_> = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        assert!(!entries.iter().any(|name| name.contains(".raw.") || name.contains(".norm.")), "temp files left behind: {entries:?}");
+    }
+
+    #[test]
+    fn finalize_edited_video_normalizes_low_fps_video_to_constant_30fps_mp4() {
+        let Some(ffmpeg) = find_ffmpeg() else { return; };
+        let dir = tempfile::tempdir().unwrap();
+        let low_fps = dir.path().join("source_15fps.mp4");
+        let status = std::process::Command::new(&ffmpeg)
+            .args([
+                "-y", "-v", "error",
+                "-f", "lavfi", "-i", "color=c=blue:s=160x284:r=15:d=1",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            ])
+            .arg(&low_fps)
+            .status()
+            .unwrap();
+        assert!(status.success(), "could not synthesize 15fps fixture");
+        let raw_bytes = std::fs::read(&low_fps).unwrap();
+        let out_dir = dir.path().join("out");
+        std::fs::create_dir_all(&out_dir).unwrap();
+
+        let saved = finalize_edited_video(&out_dir, "Normalized", "webm", &raw_bytes, Some(&ffmpeg)).unwrap();
+        assert_eq!(saved.extension().and_then(|e| e.to_str()), Some("mp4"));
+        assert!(std::fs::metadata(&saved).unwrap().len() > 0);
+
+        let ffprobe = ffmpeg.with_file_name(if cfg!(windows) { "ffprobe.exe" } else { "ffprobe" });
+        if ffprobe.is_file() {
+            let output = std::process::Command::new(&ffprobe)
+                .args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=r_frame_rate,avg_frame_rate,pix_fmt", "-of", "default=nw=1"])
+                .arg(&saved)
+                .output()
+                .unwrap();
+            let text = String::from_utf8_lossy(&output.stdout);
+            assert!(text.contains("pix_fmt=yuv420p"), "expected yuv420p, got:\n{text}");
+            assert!(text.contains("r_frame_rate=30/1"), "expected 30/1 r_frame_rate, got:\n{text}");
+            assert!(text.contains("avg_frame_rate=30/1"), "expected 30/1 avg_frame_rate, got:\n{text}");
+        }
     }
 }
