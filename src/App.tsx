@@ -30,7 +30,7 @@ type NavItem = { id: View; label: string; icon: typeof Sun };
 /** Today, each brand (its videos, stories, schedule, results and socials), and what Ayrshare posts, measures and hears back. */
 const NAV_ITEMS: NavItem[] = [{ id: 'today', label: 'Today', icon: Sun }, { id: 'brands', label: 'Brands', icon: UsersRound }, { id: 'calendar', label: 'Calendar', icon: CalendarDays }, { id: 'results', label: 'Results', icon: BarChart3 }, { id: 'comments', label: 'Comments', icon: MessageCircle }];
 const TITLES: Record<View, string> = { today: 'Today', brands: 'Brands', calendar: 'Calendar', results: 'Results', comments: 'Comments', updates: 'Updates', settings: 'Settings' };
-export type BrandTab = 'content' | 'series' | 'schedule' | 'results' | 'accounts';
+export type BrandTab = 'content' | 'series' | 'inspirationals' | 'schedule' | 'results' | 'accounts';
 /** Which brand page is open, and on which tab. */
 export type OpenBrand = { id: string; tab: BrandTab } | null;
 
@@ -138,7 +138,7 @@ function App() {
       const prepared = await prepareRemoval(current, ids, `Remove ${brand.name}, its saved logins, videos and series from Social Space? Video files remain on this PC.`);
       if (prepared === null) return;
       canceled = prepared;
-      const saved = await commit({ ...current, brands: current.brands.filter((item) => item.id !== brand.id), accounts: current.accounts.filter((account) => !ids.has(account.id)), categories: (current.categories ?? []).filter((category) => category.brandId !== brand.id), videos: (current.videos ?? []).filter((video) => video.brandId !== brand.id), series: (current.series ?? []).filter((series) => series.brandId !== brand.id), channels: current.channels.filter((channel) => !channel.accountId || !ids.has(channel.accountId)) });
+      const saved = await commit({ ...current, brands: current.brands.filter((item) => item.id !== brand.id), accounts: current.accounts.filter((account) => !ids.has(account.id)), categories: (current.categories ?? []).filter((category) => category.brandId !== brand.id), videos: (current.videos ?? []).filter((video) => video.brandId !== brand.id), series: (current.series ?? []).filter((series) => series.brandId !== brand.id), inspirationals: (current.inspirationals ?? []).filter((item) => item.brandId !== brand.id), channels: current.channels.filter((channel) => !channel.accountId || !ids.has(channel.accountId)) });
       const removedIds = removedProfileIds(ids, saved, workspaceRef.current);
       const results = isTauri() ? await Promise.allSettled(removedIds.map((id) => deleteAccountPassword(id))) : [];
       setOpenBrand((currentOpen) => currentOpen?.id === brand.id ? null : currentOpen);

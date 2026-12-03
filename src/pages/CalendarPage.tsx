@@ -92,9 +92,9 @@ export default function CalendarPage({ workspace, loaded, busy, onSave, onOpenBr
       <div className={`status-line ${connected && !ayrshare.auto.paused ? '' : 'off'}`}><span className="dot"/><span>{ayrshare.auto.running && <Loader2 size={13} className="spin"/>} {autoLine}</span></div>
       <div className="queue-settings-row">
         <label className="toggle-row"><input type="checkbox" checked={settings.autoSchedule} disabled={!loaded || busy} onChange={(event) => void saveSettings({ ...settings, autoSchedule: event.target.checked }, event.target.checked ? 'Automatic scheduling is on.' : 'Automatic scheduling is off.')}/> Schedule new videos by themselves</label>
-        <PostingTimes times={settings.times} disabled={!loaded || busy} onSave={(times) => void saveSettings({ ...settings, times }, 'Posting times saved. New posts use them.')}/>
       </div>
-      <p className="footnote">Times are this PC's time. Posts already scheduled keep their time.</p>
+      <PostingTimes times={settings.times} settings={settings} disabled={!loaded || busy} onSaveSettings={(next) => void saveSettings(next, 'Posting schedule saved. New posts use it.')}/>
+      <p className="footnote">Times are this PC's time. Posts already scheduled keep their time. Queue unlimited videos locally; Social Space feeds up to 21 days ahead into Ayrshare.</p>
     </section>}
     {(error || fill.error) && <div className="error-message" role="alert">{error || fill.error}</div>}
 

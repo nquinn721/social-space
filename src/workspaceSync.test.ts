@@ -129,7 +129,7 @@ describe('mergeShared', () => {
 
 describe('sharedOf', () => {
   it('shares every part of the workspace (a new field fails to compile here until it is shared)', () => {
-    const full: Required<Workspace> = { ...base, categories: base.categories!, videos: base.videos!, series: [], posting: { autoSchedule: true, times: ['09:00'] } };
+    const full: Required<Workspace> = { ...base, categories: base.categories!, videos: base.videos!, series: [], inspirationals: [], posting: { autoSchedule: true, times: ['09:00'] } };
     expect(Object.keys(sharedOf(full)).sort()).toEqual(Object.keys(full).filter((key) => key !== 'posting').sort());
   });
 });

@@ -5,22 +5,32 @@ use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
 const VIDEO_EXTENSIONS: [&str; 4] = ["mp4", "mov", "m4v", "webm"];
+const AUDIO_EXTENSIONS: [&str; 5] = ["mp3", "wav", "m4a", "ogg", "aac"];
+
+fn media_file(path: &str, extensions: &[&str], wrong_kind: &str, missing: &str) -> Result<PathBuf, String> {
+    let path = Path::new(path.trim());
+    let matches = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| extensions.contains(&ext.to_ascii_lowercase().as_str()));
+    if !path.is_absolute() || !matches {
+        return Err(wrong_kind.into());
+    }
+    let path = path.canonicalize().map_err(|_| missing.to_string())?;
+    if !path.is_file() {
+        return Err(missing.into());
+    }
+    Ok(plain_path(&path))
+}
 
 /// Accepts only an existing, absolute path to a video file, so these commands can't open anything else.
 pub(crate) fn video_file(path: &str) -> Result<PathBuf, String> {
-    let path = Path::new(path.trim());
-    let is_video = path
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| VIDEO_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()));
-    if !path.is_absolute() || !is_video {
-        return Err("This isn't a video file on this PC.".into());
-    }
-    let path = path.canonicalize().map_err(|_| "The video file was moved or deleted.".to_string())?;
-    if !path.is_file() {
-        return Err("The video file was moved or deleted.".into());
-    }
-    Ok(plain_path(&path))
+    media_file(path, &VIDEO_EXTENSIONS, "This isn't a video file on this PC.", "The video file was moved or deleted.")
+}
+
+/// Accepts only an existing, absolute path to a supported audio track on this PC.
+pub(crate) fn audio_file(path: &str) -> Result<PathBuf, String> {
+    media_file(path, &AUDIO_EXTENSIONS, "This isn't a supported audio file on this PC.", "The audio file was moved or deleted.")
 }
 
 /// Drops the `\\?\` prefix `canonicalize` adds on Windows. The webview asks for `C:\...`, so the
@@ -33,13 +43,23 @@ fn plain_path(path: &Path) -> PathBuf {
     PathBuf::from(text.strip_prefix(r"\\?\").unwrap_or(&text))
 }
 
-/// Lets the app window play this one file, and returns the path to load.
+/// Lets the app window play this one video file, and returns the path to load.
 #[tauri::command]
 pub fn preview_video_file(app: AppHandle, path: String) -> Result<String, String> {
     let path = video_file(&path)?;
     app.asset_protocol_scope()
         .allow_file(&path)
         .map_err(|_| "Could not open the video for playback.".to_string())?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// Lets the app window load one local audio track for Inspirational rendering and preview.
+#[tauri::command]
+pub fn preview_audio_file(app: AppHandle, path: String) -> Result<String, String> {
+    let path = audio_file(&path)?;
+    app.asset_protocol_scope()
+        .allow_file(&path)
+        .map_err(|_| "Could not open the audio track.".to_string())?;
     Ok(path.to_string_lossy().into_owned())
 }
 
@@ -143,6 +163,54 @@ pub async fn choose_video_file() -> Result<Option<String>, String> {
     .map_err(|_| "Could not open the video picker.".to_string())?
 }
 
+/// Lets you pick one or more video files on this PC (for the Inspirationals clip pool).
+#[tauri::command]
+pub async fn choose_video_files() -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let Some(paths) = rfd::FileDialog::new()
+            .set_title("Choose base videos")
+            .add_filter("Video", &["mp4", "mov", "m4v", "webm"])
+            .pick_files()
+        else {
+            return Ok(Vec::new());
+        };
+        paths
+            .into_iter()
+            .map(|path| {
+                path.to_str()
+                    .map(str::to_owned)
+                    .ok_or_else(|| "A selected path is not valid Unicode.".to_string())
+            })
+            .collect()
+    })
+    .await
+    .map_err(|_| "Could not open the video picker.".to_string())?
+}
+
+/// Lets you pick one or more audio tracks on this PC (for rotating Inspirational background music).
+#[tauri::command]
+pub async fn choose_audio_files() -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let Some(paths) = rfd::FileDialog::new()
+            .set_title("Choose background music tracks")
+            .add_filter("Audio", &["mp3", "wav", "m4a", "ogg", "aac"])
+            .pick_files()
+        else {
+            return Ok(Vec::new());
+        };
+        paths
+            .into_iter()
+            .map(|path| {
+                path.to_str()
+                    .map(str::to_owned)
+                    .ok_or_else(|| "A selected path is not valid Unicode.".to_string())
+            })
+            .collect()
+    })
+    .await
+    .map_err(|_| "Could not open the audio picker.".to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -160,6 +228,22 @@ mod tests {
         assert!(video_file(script.to_str().unwrap()).is_err());
         assert!(video_file("clip.mp4").is_err());
         assert!(video_file(dir.join("missing.mp4").to_str().unwrap()).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn only_existing_absolute_audio_files_are_accepted() {
+        let dir = std::env::temp_dir().join(format!("socialspace-audio-files-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let track = dir.join("calm.MP3");
+        let clip = dir.join("clip.mp4");
+        std::fs::write(&track, b"x").unwrap();
+        std::fs::write(&clip, b"x").unwrap();
+        let accepted = audio_file(track.to_str().unwrap()).unwrap();
+        assert!(!accepted.to_string_lossy().starts_with(r"\\?\"), "{}", accepted.display());
+        assert!(audio_file(clip.to_str().unwrap()).is_err());
+        assert!(audio_file("calm.mp3").is_err());
+        assert!(audio_file(dir.join("missing.mp3").to_str().unwrap()).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -17,6 +17,7 @@ export type SharedWorkspace = Pick<Workspace, 'businessName' | 'brands' | 'accou
   categories: NonNullable<Workspace['categories']>;
   videos: NonNullable<Workspace['videos']>;
   series: NonNullable<Workspace['series']>;
+  inspirationals: NonNullable<Workspace['inspirationals']>;
 };
 
 const LISTS = ['brands', 'accounts', 'channels', 'categories', 'videos', 'series'] as const;
@@ -29,10 +30,13 @@ export function sharedOf(workspace: Workspace): SharedWorkspace {
   return {
     businessName: workspace.businessName, brands: workspace.brands, accounts: workspace.accounts, channels: workspace.channels,
     categories: workspace.categories ?? [], series: workspace.series ?? [],
+    // Phrase banks, direction and style sync across PCs; local video/audio file paths stay on each PC.
+    inspirationals: (workspace.inspirationals ?? []).map((item) => ({ ...item, baseClips: [], audioTracks: [] })),
     // A file on this PC means nothing on the other; a web link does.
     videos: (workspace.videos ?? []).map((video) => {
       const shared = isLocalVideo(video.mediaSource) ? { ...video, mediaSource: '' } : video;
-      return video.textEdit && isLocalVideo(video.textEdit.sourcePath) ? { ...shared, textEdit: { ...video.textEdit, sourcePath: '' } } : shared;
+      const withoutBase = shared.baseClip && isLocalVideo(shared.baseClip) ? { ...shared, baseClip: undefined } : shared;
+      return withoutBase.textEdit && isLocalVideo(withoutBase.textEdit.sourcePath) ? { ...withoutBase, textEdit: { ...withoutBase.textEdit, sourcePath: '' } } : withoutBase;
     }),
   };
 }
@@ -61,6 +65,12 @@ export function mergeWorkspaces(base: Workspace, local: Workspace, remote: Works
   for (const key of LISTS) {
     (merged as Record<ListKey, Item[]>)[key] = mergeList<Item>(base[key] ?? [], local[key] ?? [], remote[key] ?? []);
   }
+  const mergedInsp = mergeList(
+    (base.inspirationals ?? []).map((item) => ({ ...item, id: item.brandId })),
+    (local.inspirationals ?? []).map((item) => ({ ...item, id: item.brandId })),
+    (remote.inspirationals ?? []).map((item) => ({ ...item, id: item.brandId })),
+  ).map(({ id: _id, ...item }) => item);
+  if (mergedInsp.length) merged.inspirationals = mergedInsp; else delete merged.inspirationals;
   if (!merged.series?.length) delete merged.series;
   return merged;
 }
@@ -98,6 +108,7 @@ export function adoptRemoteIds(local: Workspace, remote: SharedWorkspace): Works
     categories,
     videos: (local.videos ?? []).map((video) => ({ ...video, brandId: brand(video.brandId)!, categoryId: categoryIds.get(video.categoryId) ?? video.categoryId })),
     ...(local.series ? { series: local.series.map((series) => ({ ...series, brandId: brand(series.brandId)!, categoryId: categoryIds.get(series.categoryId) ?? series.categoryId })) } : {}),
+    ...(local.inspirationals ? { inspirationals: local.inspirationals.map((item) => ({ ...item, brandId: brand(item.brandId)!, ...(item.categoryId ? { categoryId: categoryIds.get(item.categoryId) ?? item.categoryId } : {}) })) } : {}),
   };
 }
 
@@ -115,7 +126,8 @@ export function withShared(local: Workspace, shared: SharedWorkspace): Workspace
     const withFile = mine && isLocalVideo(mine) && !video.mediaSource ? { ...video, mediaSource: mine } : video;
     // The text editor's video without text is a file on this PC too.
     const source = own?.textEdit?.sourcePath;
-    return withFile.textEdit && !withFile.textEdit.sourcePath && source && isLocalVideo(source) ? { ...withFile, textEdit: { ...withFile.textEdit, sourcePath: source } } : withFile;
+    const withSource = withFile.textEdit && !withFile.textEdit.sourcePath && source && isLocalVideo(source) ? { ...withFile, textEdit: { ...withFile.textEdit, sourcePath: source } } : withFile;
+    return own?.baseClip && isLocalVideo(own.baseClip) && !withSource.baseClip ? { ...withSource, baseClip: own.baseClip } : withSource;
   });
   const brands = [...shared.brands];
   const categories = [...shared.categories];
@@ -147,10 +159,21 @@ export function withShared(local: Workspace, shared: SharedWorkspace): Workspace
   for (const category of categories) restoreBrand(category.brandId);
   for (const item of series) restoreBrand(item.brandId);
   for (const account of shared.accounts) restoreBrand(account.brandId);
+  const localInsp = new Map((local.inspirationals ?? []).map((item) => [item.brandId, item]));
+  const inspirationals = (shared.inspirationals ?? []).map((item) => {
+    const own = localInsp.get(item.brandId);
+    return {
+      ...item,
+      baseClips: item.baseClips?.length ? item.baseClips : (own?.baseClips ?? []),
+      audioTracks: item.audioTracks?.length ? item.audioTracks : (own?.audioTracks ?? []),
+    };
+  });
+  for (const item of inspirationals) restoreBrand(item.brandId);
   const accountIds = new Set(shared.accounts.map((account) => account.id));
   const channels = shared.channels.map((channel) => channel.accountId && !accountIds.has(channel.accountId) ? { ...channel, accountId: null } : channel);
   const next: Workspace = { ...local, businessName: shared.businessName, brands, accounts: shared.accounts, channels, categories, videos };
   if (series.length) next.series = series; else delete next.series;
+  if (inspirationals.length) next.inspirationals = inspirationals; else delete next.inspirationals;
   return next;
 }
 
@@ -160,9 +183,9 @@ export function mergeShared(base: SharedWorkspace | null, local: Workspace, remo
   const mine = base ? local : adoptRemoteIds(local, remote);
   // On the first sync the shared business name is kept, unless nothing has been shared yet.
   // Payloads from before 0.16 have no videos (and before 0.25 no series); those count as empty.
-  const from = base ?? { businessName: mine.businessName, brands: [], accounts: [], channels: [], categories: [], videos: [], series: [] };
-  // An app from before series sends none: its side counts as unchanged, so this PC's series are kept.
-  const theirs = { ...remote, businessName: remote.businessName || mine.businessName, series: remote.series ?? from.series ?? [] };
+  const from = base ?? { businessName: mine.businessName, brands: [], accounts: [], channels: [], categories: [], videos: [], series: [], inspirationals: [] };
+  // An app from before series/inspirationals sends none: its side counts as unchanged, so this PC's data is kept.
+  const theirs = { ...remote, businessName: remote.businessName || mine.businessName, series: remote.series ?? from.series ?? [], inspirationals: remote.inspirationals ?? from.inspirationals ?? [] };
   const merged = mergeWorkspaces(from, sharedOf(mine), theirs);
   return withShared(mine, sharedOf(merged));
 }

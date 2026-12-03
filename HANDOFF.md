@@ -77,6 +77,13 @@ video to every social the brand has: TikTok, YouTube (Shorts), X, Instagram (Ree
   - Each video has Post details: caption, hashtags, cover frame, YouTube title and an AI flag.
 - Series (`SeriesPanel.tsx`, `series.ts`, `seriesWriter.ts`) are stories across several videos, written by
   Grok, with consistent character pictures.
+- Inspirationals (`InspirationalsPanel.tsx`, `inspirationals.ts`, `assistant/inspirationalWriter.ts`, since
+  0.42.0) sit beside Stories on each brand: unlimited Grok-powered phrase bank (with inline edit, star, tags,
+  live view counts from Results, and "More like my top N" generation), rotating base video and music pools,
+  saved typography presets with Reels/TikTok/Shorts safe-zone preview, 2-beat Hook -> Quote pacing, subtle
+  anti-duplicate render micro-variations (`textOverlays.ts`), and single or batch Render & Queue. The queue
+  (`postQueue.ts`, `BrandSchedule.tsx`) supports active weekdays, per-slot content mixing (Any / Inspirational /
+  Story / Regular), back-to-back base clip avoidance, and manual waiting-queue reordering.
 
 ## 5. Stored logins and Ayrshare linking
 

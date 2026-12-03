@@ -183,14 +183,15 @@ export function migrateWorkspace(saved: Partial<Workspace>): Workspace {
   const brandIds = new Set(brands.map((brand) => brand.id));
   const categories = (saved.categories ?? []).filter((category) => brandIds.has(category.brandId));
   const series = (saved.series ?? []).filter((item) => brandIds.has(item.brandId));
+  const inspirationals = (saved.inspirationals ?? []).filter((item) => brandIds.has(item.brandId));
   const seriesIds = new Set(series.map((item) => item.id));
   const videos = (saved.videos ?? [])
     .filter((video) => categories.some((category) => category.id === video.categoryId && category.brandId === video.brandId))
     .map((video) => video.seriesId && !seriesIds.has(video.seriesId) ? { ...video, seriesId: undefined, episode: undefined } : video);
   // Parts of older versions that are gone (setup ticks, developer logins, test posts) are dropped; anything else is kept.
-  const { series: _series, ...rest } = saved as Partial<Workspace> & Record<string, unknown>;
+  const { series: _series, inspirationals: _inspirationals, ...rest } = saved as Partial<Workspace> & Record<string, unknown>;
   for (const gone of ['setup', 'developerLogins', 'testPosts']) delete rest[gone];
-  return { ...rest, businessName: saved.businessName ?? '', brands, accounts, channels: saved.channels ?? [], categories, videos, ...(series.length ? { series } : {}) };
+  return { ...rest, businessName: saved.businessName ?? '', brands, accounts, channels: saved.channels ?? [], categories, videos, ...(series.length ? { series } : {}), ...(inspirationals.length ? { inspirationals } : {}) };
 }
 
 /** Where a profile signs in, in plain words: shared with other brands, or its own account. */

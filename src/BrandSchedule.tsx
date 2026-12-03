@@ -1,30 +1,105 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarClock, Plus, RotateCcw, X } from 'lucide-react';
-import { getPlatform, type Brand, type Platform, type Workspace } from './model';
-import { BrandMark } from './ui';
-import { brandLanes, DAILY_LIMIT, isTime, notReady, whenLabel, type QueueLane } from './postQueue';
+import { ArrowDown, ArrowUp, CalendarClock, Plus, RotateCcw, Sparkles, X } from 'lucide-react';
+import { getPlatform, type Brand, type Platform, type PostingSettings, type SlotContent, type Video, type Workspace } from './model';
+import { BrandMark, errorText } from './ui';
+import {
+  ALL_WEEKDAYS, brandLanes, DAILY_LIMIT, HORIZON_DAYS, isTime, notReady, postingSettings,
+  reorderBrandQueue, SLOT_CONTENT_OPTIONS, videoContentKind, WEEKDAY_LABELS, whenLabel, type QueueLane,
+} from './postQueue';
+import { fileLabel } from './inspirationals';
 import { useBrandStatuses } from './brandStatus';
-import { errorText } from './ui';
 import { useNow } from './useNow';
 import { videoPartLabel } from './series';
 import { useAyrshare } from './useAyrshare';
 import './queue.css';
 
-/** The day's posting times (up to DAILY_LIMIT), edited in place and saved together. */
-export function PostingTimes({ times, disabled, onSave }: { times: string[]; disabled: boolean; onSave: (times: string[]) => void }) {
-  const [draft, setDraft] = useState(times);
-  const saved = times.join(',');
-  useEffect(() => setDraft(times), [saved]); // eslint-disable-line react-hooks/exhaustive-deps
-  const valid = draft.length > 0 && draft.every(isTime) && new Set(draft).size === draft.length;
-  const changed = [...draft].sort().join(',') !== saved;
-  return <div className="posting-times" aria-label="Posting times">
-    <CalendarClock size={15}/><span>Posts go out at</span>
-    {draft.map((time, index) => <span key={index} className="posting-time">
-      <input type="time" aria-label={`Posting time ${index + 1}`} value={time} disabled={disabled} onChange={(event) => setDraft(draft.map((item, at) => at === index ? event.target.value : item))}/>
-      {draft.length > 1 && <button type="button" className="icon-button" aria-label={`Remove ${time}`} disabled={disabled} onClick={() => setDraft(draft.filter((_, at) => at !== index))}><X size={12}/></button>}
-    </span>)}
-    {draft.length < DAILY_LIMIT && <button type="button" className="ghost-button small-button" disabled={disabled} onClick={() => setDraft([...draft, '20:00'].filter((item, at, list) => list.indexOf(item) === at))}><Plus size={13}/> Add a time</button>}
-    {changed && <button type="button" className="outline-button small-button" disabled={disabled || !valid} onClick={() => onSave([...draft].sort())}>Save times</button>}
+type SlotDraft = { time: string; kind: SlotContent };
+
+/** The day's posting times (up to DAILY_LIMIT), optional per-slot content mix, active weekdays, and clip spacing. */
+export function PostingTimes({
+  times,
+  settings,
+  disabled,
+  onSave,
+  onSaveSettings,
+}: {
+  times: string[];
+  settings?: PostingSettings;
+  disabled: boolean;
+  onSave?: (times: string[]) => void;
+  onSaveSettings?: (next: PostingSettings) => void;
+}) {
+  const initialSlots = (): SlotDraft[] => times.map((time, index) => ({ time, kind: settings?.slotKinds?.[index] ?? 'any' }));
+  const [slots, setSlots] = useState<SlotDraft[]>(initialSlots);
+  const [days, setDays] = useState<number[]>(() => settings?.days?.length ? [...settings.days] : [...ALL_WEEKDAYS]);
+  const [avoidSameClip, setAvoidSameClip] = useState<boolean>(() => settings?.avoidSameClipInRow !== false);
+  const savedKey = JSON.stringify({ times, kinds: settings?.slotKinds ?? [], days: settings?.days ?? ALL_WEEKDAYS, avoid: settings?.avoidSameClipInRow !== false });
+  useEffect(() => {
+    setSlots(times.map((time, index) => ({ time, kind: settings?.slotKinds?.[index] ?? 'any' })));
+    setDays(settings?.days?.length ? [...settings.days] : [...ALL_WEEKDAYS]);
+    setAvoidSameClip(settings?.avoidSameClipInRow !== false);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savedKey]);
+
+  const sorted = [...slots].sort((a, b) => a.time.localeCompare(b.time));
+  const valid = slots.length > 0 && slots.every((item) => isTime(item.time)) && new Set(slots.map((item) => item.time)).size === slots.length && days.length > 0;
+  const normalizedDays = days.length === 7 ? undefined : [...days].sort((a, b) => a - b);
+  const normalizedKinds = sorted.some((item) => item.kind !== 'any') ? sorted.map((item) => item.kind) : undefined;
+  const draftKey = JSON.stringify({ times: sorted.map((item) => item.time), kinds: normalizedKinds ?? [], days: normalizedDays ?? ALL_WEEKDAYS, avoid: avoidSameClip });
+  const changed = draftKey !== savedKey;
+
+  function toggleDay(day: number) {
+    setDays((current) => current.includes(day)
+      ? (current.length > 1 ? current.filter((item) => item !== day) : current)
+      : [...current, day].sort((a, b) => a - b));
+  }
+
+  function commit() {
+    if (!valid) return;
+    const nextTimes = sorted.map((item) => item.time);
+    if (onSaveSettings) {
+      onSaveSettings({
+        autoSchedule: settings?.autoSchedule ?? true,
+        times: nextTimes,
+        ...(normalizedDays ? { days: normalizedDays } : {}),
+        ...(normalizedKinds ? { slotKinds: normalizedKinds } : {}),
+        ...(avoidSameClip ? {} : { avoidSameClipInRow: false }),
+      });
+    } else if (onSave) {
+      onSave(nextTimes);
+    }
+  }
+
+  const showAdvanced = Boolean(onSaveSettings);
+  return <div className="posting-rules" aria-label="Posting schedule rules">
+    <div className="posting-times" aria-label="Posting times">
+      <CalendarClock size={15}/><span>Posts go out at</span>
+      {slots.map((slot, index) => <span key={index} className="posting-time">
+        <input type="time" aria-label={`Posting time ${index + 1}`} value={slot.time} disabled={disabled}
+          onChange={(event) => setSlots(slots.map((item, at) => at === index ? { ...item, time: event.target.value } : item))}/>
+        {showAdvanced && <select aria-label={`Slot ${index + 1} content type`} value={slot.kind} disabled={disabled}
+          onChange={(event) => setSlots(slots.map((item, at) => at === index ? { ...item, kind: event.target.value as SlotContent } : item))}>
+          {SLOT_CONTENT_OPTIONS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+        </select>}
+        {slots.length > 1 && <button type="button" className="icon-button" aria-label={`Remove ${slot.time}`} disabled={disabled}
+          onClick={() => setSlots(slots.filter((_, at) => at !== index))}><X size={12}/></button>}
+      </span>)}
+      {slots.length < DAILY_LIMIT && <button type="button" className="ghost-button small-button" disabled={disabled}
+        onClick={() => {
+          const fallback = ['09:00', '13:00', '18:00', '20:00'].find((candidate) => !slots.some((item) => item.time === candidate)) ?? '20:00';
+          setSlots([...slots, { time: fallback, kind: 'any' }]);
+        }}><Plus size={13}/> Add a time</button>}
+      {changed && <button type="button" className="outline-button small-button" disabled={disabled || !valid} onClick={commit}>Save schedule</button>}
+    </div>
+    {showAdvanced && <div className="posting-days-row">
+      <div className="weekday-picks" role="group" aria-label="Posting days">
+        {WEEKDAY_LABELS.map((label, index) => <button key={label} type="button" className={days.includes(index) ? 'day-pill on' : 'day-pill'} aria-pressed={days.includes(index)} disabled={disabled} onClick={() => toggleDay(index)}>{label}</button>)}
+      </div>
+      <label className="toggle-row">
+        <input type="checkbox" checked={avoidSameClip} disabled={disabled} onChange={(event) => setAvoidSameClip(event.target.checked)}/>
+        Avoid same base clip back-to-back
+      </label>
+    </div>}
   </div>;
 }
 
@@ -80,17 +155,105 @@ function Lane({ lane, workspace, now, onFix, onCancel, onRetry }: { lane: QueueL
   </li>;
 }
 
-/** A brand's Schedule tab: what is scheduled, failed and waiting on each of its socials. */
-export default function BrandSchedule({ workspace, brand, onOpenBrand }: { workspace: Workspace; brand: Brand; onOpenBrand: (brandId: string, tab?: 'content' | 'accounts') => void }) {
+const KIND_LABEL: Record<ReturnType<typeof videoContentKind>, string> = {
+  inspirational: 'Inspirational',
+  story: 'Story',
+  video: 'Video',
+};
+
+/** A brand's Schedule tab: two-layer queue controls, each social's Ayrshare lanes, and reorderable waiting queue. */
+export default function BrandSchedule({
+  workspace,
+  brand,
+  loaded = true,
+  busy = false,
+  onSave,
+  onOpenBrand,
+}: {
+  workspace: Workspace;
+  brand: Brand;
+  loaded?: boolean;
+  busy?: boolean;
+  onSave?: (next: Workspace, message: string) => Promise<boolean | undefined>;
+  onOpenBrand: (brandId: string, tab?: 'content' | 'accounts') => void;
+}) {
   const now = useNow();
   const ayrshare = useAyrshare();
   const statuses = useBrandStatuses(workspace, brand.id);
   const lanes = useMemo(() => brandLanes(workspace, brand.id, statuses, now), [workspace, brand.id, statuses, now]);
+  const settings = postingSettings(workspace);
   const [error, setError] = useState('');
   const act = (action: () => Promise<void>) => { setError(''); action().catch((reason) => setError(errorText(reason))); };
+
+  // Deduplicated waiting videos across linked socials in queue order so Nate can reorder them once for all socials.
+  const waitingQueue = useMemo(() => {
+    const seen = new Set<string>();
+    const list: Video[] = [];
+    for (const lane of lanes) {
+      for (const video of lane.waiting) {
+        if (!seen.has(video.id)) { seen.add(video.id); list.push(video); }
+      }
+    }
+    return list;
+  }, [lanes]);
+
+  const totalScheduled = lanes.reduce((sum, lane) => Math.max(sum, lane.scheduled.length), 0);
+
+  function moveWaiting(index: number, delta: number) {
+    if (!onSave) return;
+    const target = index + delta;
+    if (target < 0 || target >= waitingQueue.length) return;
+    const ids = waitingQueue.map((item) => item.id);
+    const [moved] = ids.splice(index, 1);
+    ids.splice(target, 0, moved);
+    void onSave(reorderBrandQueue(workspace, brand.id, ids), 'Updated waiting queue order.');
+  }
+
   return <>
     {error && <div className="error-message" role="alert">{error}</div>}
+    {onSave && <section className="card queue-settings" aria-label="Schedule cadence">
+      <div className="queue-settings-row">
+        <label className="toggle-row">
+          <input type="checkbox" checked={settings.autoSchedule} disabled={!loaded || busy}
+            onChange={(event) => void onSave({ ...workspace, posting: { ...settings, autoSchedule: event.target.checked } }, event.target.checked ? 'Automatic scheduling is on.' : 'Automatic scheduling is off.')}/>
+          Auto-feed waiting videos to Ayrshare
+        </label>
+        <span className="footnote">
+          {waitingQueue.length} waiting locally · {totalScheduled} scheduled in Ayrshare (feeds up to {HORIZON_DAYS} days ahead automatically)
+        </span>
+      </div>
+      <PostingTimes times={settings.times} settings={settings} disabled={!loaded || busy}
+        onSaveSettings={(next) => void onSave({ ...workspace, posting: next }, 'Posting schedule saved. New posts use it.')}/>
+    </section>}
     <BrandQueue brand={brand} lanes={lanes} workspace={workspace} now={now} inBrand onOpenBrand={onOpenBrand}
       onCancel={(videoId, platform) => act(() => ayrshare.cancel(videoId, platform))} onRetry={(videoId, platform) => act(() => ayrshare.retry(videoId, platform))}/>
+    {waitingQueue.length > 0 && <section className="card queue-waiting" aria-label="Waiting queue">
+      <div className="card-title">
+        <div>
+          <h2>Waiting queue ({waitingQueue.length})</h2>
+          <p>Queue as many videos as you want here. Social Space automatically schedules them into Ayrshare as upcoming slots open.</p>
+        </div>
+      </div>
+      <ol className="waiting-list">
+        {waitingQueue.map((video, index) => {
+          const kind = videoContentKind(video);
+          const part = videoPartLabel(workspace, video);
+          return <li key={video.id} className="waiting-item">
+            <span className="waiting-rank">{index + 1}</span>
+            <div className="waiting-main">
+              <strong>{video.title}</strong>
+              <small>
+                <span className={`kind-badge kind-${kind}`}>{kind === 'inspirational' && <Sparkles size={11}/>} {part || KIND_LABEL[kind]}</span>
+                {video.baseClip && <span>Clip: {fileLabel(video.baseClip)}</span>}
+              </small>
+            </div>
+            {onSave && waitingQueue.length > 1 && <div className="waiting-actions">
+              <button type="button" className="icon-button" aria-label={`Move ${video.title} up`} disabled={busy || index === 0} onClick={() => moveWaiting(index, -1)}><ArrowUp size={14}/></button>
+              <button type="button" className="icon-button" aria-label={`Move ${video.title} down`} disabled={busy || index === waitingQueue.length - 1} onClick={() => moveWaiting(index, 1)}><ArrowDown size={14}/></button>
+            </div>}
+          </li>;
+        })}
+      </ol>
+    </section>}
   </>;
 }

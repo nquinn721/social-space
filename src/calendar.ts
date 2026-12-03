@@ -1,5 +1,5 @@
 import { PLATFORMS, type Platform, type Video, type Workspace } from './model';
-import { DAILY_LIMIT, dayStart, postingSettings } from './postQueue';
+import { DAILY_LIMIT, dayStart, isActiveDay, postingSettings } from './postQueue';
 
 const DAY = 86_400_000;
 const ORDER = PLATFORMS.map((platform) => platform.id);
@@ -64,7 +64,9 @@ export function atTime(day: number, time: string): number {
 
 /** Posting times on `day` that are still ahead and have nothing going out at them yet. */
 export function openSlots(workspace: Workspace, day: number, posts: CalendarPost[], now: number): number[] {
-  const times = postingSettings(workspace).times.slice(0, DAILY_LIMIT);
+  const settings = postingSettings(workspace);
+  if (!isActiveDay(day, settings.days)) return [];
+  const times = settings.times.slice(0, DAILY_LIMIT);
   const taken = new Set(posts.filter((post) => post.state !== 'failed').map((post) => Math.floor(post.at / 60_000)));
   return times.map((time) => atTime(day, time)).filter((at) => at > now && !taken.has(Math.floor(at / 60_000)));
 }

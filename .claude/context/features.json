@@ -408,6 +408,39 @@
     ]
   },
   {
+    "id": "inspirationals",
+    "menu": [
+      "Inspirationals"
+    ],
+    "notes": [
+      "Per-brand Inspirationals studio alongside Stories: unlimited Grok-powered phrase bank (deduped, inline edit, star, tags, status + live view counts from Results, and 'More like my top N' feedback loop), 2-beat Hook -> Quote pacing, saved brand typography presets, Reels/TikTok/Shorts safe-zone preview, base video clip pool & rotating background music pool (choose_video_files, choose_audio_files, preview_audio_file in video_files.rs), subtle per-render anti-duplicate micro-variations in textOverlays.ts, and single or Batch render & queue directly into the schedule."
+    ],
+    "paths": [
+      "src/InspirationalsPanel.tsx",
+      "src/inspirationals.ts",
+      "src/inspirationals.css",
+      "src/assistant/inspirationalWriter.ts",
+      "src/textOverlays.ts",
+      "src/videoFileService.ts",
+      "src-tauri/src/video_files.rs"
+    ],
+    "screens": [
+      {
+        "name": "Inspirationals",
+        "path": "src/InspirationalsPanel.tsx"
+      }
+    ],
+    "summary": "Inspirationals tab: unlimited Grok quote library, rotating base video and music pools, anti-duplicate micro-variations, safe-zone preview, and batch render & queue",
+    "terms": [
+      "inspirationals",
+      "quotes",
+      "phrases",
+      "batch",
+      "clip pool",
+      "music pool"
+    ]
+  },
+  {
     "id": "look",
     "menu": [
       "Look",

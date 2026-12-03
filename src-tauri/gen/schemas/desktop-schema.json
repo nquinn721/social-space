@@ -327,6 +327,12 @@
           "markdownDescription": "Enables the check_video_source command without any pre-configured scope."
         },
         {
+          "description": "Enables the choose_audio_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-choose-audio-files",
+          "markdownDescription": "Enables the choose_audio_files command without any pre-configured scope."
+        },
+        {
           "description": "Enables the choose_image_file command without any pre-configured scope.",
           "type": "string",
           "const": "allow-choose-image-file",
@@ -337,6 +343,12 @@
           "type": "string",
           "const": "allow-choose-video-file",
           "markdownDescription": "Enables the choose_video_file command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the choose_video_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-choose-video-files",
+          "markdownDescription": "Enables the choose_video_files command without any pre-configured scope."
         },
         {
           "description": "Enables the claim_review_post command without any pre-configured scope.",
@@ -529,6 +541,12 @@
           "type": "string",
           "const": "allow-prepare-update",
           "markdownDescription": "Enables the prepare_update command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the preview_audio_file command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-preview-audio-file",
+          "markdownDescription": "Enables the preview_audio_file command without any pre-configured scope."
         },
         {
           "description": "Enables the preview_video_file command without any pre-configured scope.",
@@ -837,6 +855,12 @@
           "markdownDescription": "Denies the check_video_source command without any pre-configured scope."
         },
         {
+          "description": "Denies the choose_audio_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-choose-audio-files",
+          "markdownDescription": "Denies the choose_audio_files command without any pre-configured scope."
+        },
+        {
           "description": "Denies the choose_image_file command without any pre-configured scope.",
           "type": "string",
           "const": "deny-choose-image-file",
@@ -847,6 +871,12 @@
           "type": "string",
           "const": "deny-choose-video-file",
           "markdownDescription": "Denies the choose_video_file command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the choose_video_files command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-choose-video-files",
+          "markdownDescription": "Denies the choose_video_files command without any pre-configured scope."
         },
         {
           "description": "Denies the claim_review_post command without any pre-configured scope.",
@@ -1039,6 +1069,12 @@
           "type": "string",
           "const": "deny-prepare-update",
           "markdownDescription": "Denies the prepare_update command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the preview_audio_file command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-preview-audio-file",
+          "markdownDescription": "Denies the preview_audio_file command without any pre-configured scope."
         },
         {
           "description": "Denies the preview_video_file command without any pre-configured scope.",

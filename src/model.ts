@@ -38,11 +38,61 @@ export type PostDetails = { hashtags: string[]; youtubeTitle: string; coverMs?: 
 export type TextAnimation = 'fade' | 'pop' | 'slide' | 'typewriter' | 'none';
 export type TextPosition = 'top' | 'middle' | 'bottom';
 export type TextSize = 'small' | 'medium' | 'large';
+export type TextFont = 'sans' | 'serif' | 'display';
+export type TextColor = 'white' | 'warm' | 'gold';
 /** One text on a video, shown from start to end (seconds). */
-export type TextOverlay = { id: string; text: string; start: number; end: number; animation: TextAnimation; position: TextPosition; size: TextSize; style: 'outline' | 'box' };
+export type TextOverlay = { id: string; text: string; start: number; end: number; animation: TextAnimation; position: TextPosition; size: TextSize; style: 'outline' | 'box'; font?: TextFont; color?: TextColor };
 /** How a video with text was made: the video without text and the texts, so the text can be changed again later. */
 export type TextEdit = { sourcePath: string; sourceVideoId?: string; overlays: TextOverlay[]; direction?: string };
-export type Video = { id: string; brandId: string; categoryId: string; title: string; mediaSource: string; caption: string; posted: Platform[]; createdAt: number; generation?: VideoGeneration; details?: PostDetails; prompt?: string; links?: Partial<Record<Platform, string>>; /** When it went up on each social (ms), for the post queue's daily limit. Absent on posts recorded before 0.37.0. */ postedAt?: Partial<Record<Platform, number>>; /** Its Ayrshare post on each social. */ scheduled?: Partial<Record<Platform, AyrsharePost>>; /** Its file uploaded to Ayrshare, reused by every social. */ media?: UploadedVideo; /** The series this video is an episode of, and which part (1 is the first). */ seriesId?: string; episode?: number; /** Set on a video made with the text editor. */ textEdit?: TextEdit };
+/** One saved inspirational quote in a brand's phrase bank. */
+export type InspirationalPhrase = {
+  id: string;
+  /** Main quote text (or Beat 2 payoff when hook is present). */
+  text: string;
+  /** Optional Beat 1 short hook shown before the quote (2-beat Hook -> Payoff pacing). */
+  hook?: string;
+  /** Optional mood/theme tag, e.g. "kindness", "focus", "morning". */
+  tag?: string;
+  /** Optional ready-to-post caption & hashtags generated alongside the phrase. */
+  caption?: string;
+  hashtags?: string[];
+  starred?: boolean;
+  /** ID of the rendered library Video created from this phrase, once rendered & queued. */
+  videoId?: string;
+  createdAt: number;
+};
+/** Saved typography, pacing, and anti-duplicate preset for a brand's Inspirationals. */
+export type InspirationalStyle = {
+  position: TextPosition;
+  size: TextSize;
+  style: 'outline' | 'box';
+  animation: TextAnimation;
+  font: TextFont;
+  color: TextColor;
+  /** Apply subtle per-render zoom/crop/flip/speed/trim/color variation to avoid duplicate-footage throttling. */
+  autoVary: boolean;
+  /** Show Hook (Beat 1) -> Quote (Beat 2) when a phrase has a hook. */
+  twoBeat: boolean;
+  /** Show TikTok/Reels/Shorts UI safe-zone guides in the live preview. */
+  showSafeZone: boolean;
+};
+/** One brand's Inspirationals studio: phrase bank, base clip pool, rotating music tracks, and preset. */
+export type BrandInspirationals = {
+  brandId: string;
+  /** Brand vibe / topic guidance for Grok phrase generation. */
+  direction: string;
+  /** Category where rendered Inspirational videos are saved (auto-created "Inspirationals" if unset). */
+  categoryId?: string;
+  /** Base background video file paths on this PC (1 or more; rotated so clips never repeat back-to-back). */
+  baseClips: string[];
+  /** Optional background music file paths on this PC (.mp3/.wav/.m4a/.ogg/.aac), rotated across renders. */
+  audioTracks: string[];
+  /** Background music volume (0 to 1, default 0.35). */
+  audioVolume: number;
+  style: InspirationalStyle;
+  phrases: InspirationalPhrase[];
+};
+export type Video = { id: string; brandId: string; categoryId: string; title: string; mediaSource: string; caption: string; posted: Platform[]; createdAt: number; generation?: VideoGeneration; details?: PostDetails; prompt?: string; links?: Partial<Record<Platform, string>>; /** When it went up on each social (ms), for the post queue's daily limit. Absent on posts recorded before 0.37.0. */ postedAt?: Partial<Record<Platform, number>>; /** Its Ayrshare post on each social. */ scheduled?: Partial<Record<Platform, AyrsharePost>>; /** Its file uploaded to Ayrshare, reused by every social. */ media?: UploadedVideo; /** The series this video is an episode of, and which part (1 is the first). */ seriesId?: string; episode?: number; /** Set on a video made with the text editor. */ textEdit?: TextEdit; /** Set on a video rendered from a brand's Inspirational phrase bank. */ inspirationalId?: string; /** Base background clip path used to render this video, so the queue avoids back-to-back repeats. */ baseClip?: string; /** Optional manual queue priority (lower goes first). */ queueOrder?: number };
 /**
  * A video's post on one social through Ayrshare. at: when it goes (or went) out, in ms. state: scheduled
  * (waiting in Ayrshare), posted, or failed (error says why; it waits for Retry).
@@ -50,8 +100,19 @@ export type Video = { id: string; brandId: string; categoryId: string; title: st
 export type AyrsharePost = { id: string; at: number; state: 'scheduled' | 'posted' | 'failed'; error?: string };
 /** A video file uploaded to Ayrshare: its URL, when (ms), and how many days Ayrshare keeps it. */
 export type UploadedVideo = { url: string; at: number; keepDays: number; /** The file it was uploaded from, so a changed file is uploaded again. */ source?: string };
-/** How posting runs: whether the queue schedules by itself, and the times of day (HH:MM, local) posts go out. */
-export type PostingSettings = { autoSchedule: boolean; times: string[] };
+/** Content type preference for one daily posting slot. */
+export type SlotContent = 'any' | 'inspirational' | 'story' | 'video';
+/** How posting runs: whether the queue schedules by itself, times of day (HH:MM, local), active days, and per-slot content mix. */
+export type PostingSettings = {
+  autoSchedule: boolean;
+  times: string[];
+  /** Active days of week (0 = Sun .. 6 = Sat). Omit or all 7 = every day. */
+  days?: number[];
+  /** Optional content-type preference matching each time in `times` (aligned by index). */
+  slotKinds?: SlotContent[];
+  /** Avoid scheduling two videos rendered from the same base clip back-to-back (default true). */
+  avoidSameClipInRow?: boolean;
+};
 /**
  * A recurring character of a series. imageFile is its reference picture (a brand pictures file name, so
  * it syncs); it goes to the video source with every episode so the character looks the same each time.
@@ -75,7 +136,7 @@ export type Series = {
   characters: SeriesCharacter[]; episodes: SeriesEpisode[];
   sourceId?: string; aspectRatio: string; duration: number; createdAt: number;
 };
-export type Workspace = { businessName: string; brands: Brand[]; accounts: Account[]; channels: Channel[]; categories?: VideoCategory[]; videos?: Video[]; series?: Series[]; posting?: PostingSettings };
+export type Workspace = { businessName: string; brands: Brand[]; accounts: Account[]; channels: Channel[]; categories?: VideoCategory[]; videos?: Video[]; series?: Series[]; inspirationals?: BrandInspirationals[]; posting?: PostingSettings };
 export const EMPTY_WORKSPACE: Workspace = { businessName: '', brands: [], accounts: [], channels: [] };
 export const PLATFORMS: { id: Platform; name: string; description: string; color: string; mark: string; postLabel: string }[] = [
   { id: 'instagram', name: 'Instagram', description: 'Photos, reels & stories', color: '#fa5a8d', mark: '◎', postLabel: 'Open Instagram' },

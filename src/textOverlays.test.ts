@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TextOverlay } from './model';
-import { newOverlay, overlayFrame, overlayProblems, recordingFormat, scenesFromDifferences, textBeats, wrapText } from './textOverlays';
+import { drawSafeZone, generateVariation, newOverlay, overlayFrame, overlayProblems, recordingFormat, scenesFromDifferences, textBeats, wrapText } from './textOverlays';
 
 const base: TextOverlay = { id: 'a', text: 'Hop into the day', start: 1, end: 4, animation: 'fade', position: 'middle', size: 'medium', style: 'outline' };
 
@@ -67,4 +67,25 @@ it('records MP4 when it can, then WebM', () => {
   expect(recordingFormat((type) => type.startsWith('video/mp4'))?.ext).toBe('mp4');
   expect(recordingFormat((type) => type === 'video/webm')?.ext).toBe('webm');
   expect(recordingFormat(() => false)).toBeNull();
+});
+
+it('generates subtle anti-duplicate variations within safe visual bounds and draws safe-zone guides', () => {
+  const varied = generateVariation(() => 0.5);
+  expect(varied.zoom).toBeGreaterThanOrEqual(1.03);
+  expect(varied.zoom).toBeLessThanOrEqual(1.09);
+  expect(varied.speed).toBeGreaterThanOrEqual(0.96);
+  expect(varied.speed).toBeLessThanOrEqual(1.04);
+  expect(varied.scrim).toBeGreaterThan(0);
+  const calls: string[] = [];
+  const fakeCtx = {
+    save: () => calls.push('save'),
+    restore: () => calls.push('restore'),
+    fillRect: () => calls.push('fillRect'),
+    strokeRect: () => calls.push('strokeRect'),
+    setLineDash: () => calls.push('setLineDash'),
+    fillText: (text: string) => calls.push(`text:${text}`),
+  } as unknown as CanvasRenderingContext2D;
+  drawSafeZone(fakeCtx, 1080, 1920);
+  expect(calls).toContain('strokeRect');
+  expect(calls.some((item) => item.startsWith('text:Safe area'))).toBe(true);
 });

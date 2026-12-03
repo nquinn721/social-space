@@ -53,6 +53,7 @@ part of it working. Every Tauri command must also be listed in `src-tauri/build.
 | Posting, scheduling, results, comments (Ayrshare) | `ayrshare.rs`, `useAyrshare.tsx`, `postQueue.ts`, `calendar.ts`, `useResults.tsx`, `results.ts`, `posting.rs` |
 | Assistant and brand pictures (Grok) | `src/assistant/grokClient.ts`, `BrandPicture.tsx`, `imageAiService.ts`, `grok_ai.rs` |
 | Series (stories across several videos) | `SeriesPanel.tsx` (brand's Stories tab), `series.ts`, `seriesWriter.ts` (Grok writes), character pictures via `generate_video` `references` in `video_gen.rs` / `grok.rs` |
+| Inspirationals (quote overlays, clip/music pools, batch queue) | `InspirationalsPanel.tsx` (brand's Inspirationals tab), `inspirationals.ts`, `assistant/inspirationalWriter.ts`, `textOverlays.ts`, `video_files.rs` |
 | Video ideas and ghost-text suggestions | `VideoIdeasDialog.tsx`, `GhostText.tsx`, `assistant/postSuggest.ts`, `docs/brand-profiles.md` |
 | Partner review site | `partnerReview.ts`, `usePartnerReview.tsx`, `review.rs`, `website/` |
 | Updates | `AppUpdates.tsx`, `updateService.ts`, `updater.rs`, `hub.rs` |

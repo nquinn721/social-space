@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Account, Platform, Video, Workspace } from './model';
 import type { SocialStatus } from './brandStatus';
-import { brandLanes, DAILY_LIMIT, dayStart, nextSlot, notReady, planSchedule, postingSettings, queueOrder, todayCount, usedSlots, waitingFor } from './postQueue';
+import { brandLanes, DAILY_LIMIT, dayStart, nextSlot, notReady, planSchedule, postingSettings, queueOrder, reorderBrandQueue, todayCount, usedSlots, waitingFor } from './postQueue';
 
 const NOW = new Date(2026, 10, 22, 15, 0).getTime();
 const at = (dayOffset: number, hours: number, minutes = 0) => { const day = new Date(NOW); day.setDate(day.getDate() + dayOffset); day.setHours(hours, minutes, 0, 0); return day.getTime(); };
@@ -96,5 +96,32 @@ describe('queue lanes', () => {
     expect(tiktok.lastAt).toBe(at(1, 13));
     expect(lanes.find((lane) => lane.platform === 'x')).toBeUndefined();
     expect(dayStart(NOW)).toBe(at(0, 0));
+  });
+});
+
+describe('smart cadence rules', () => {
+  it('respects active weekdays, per-slot content mix, back-to-back clip avoidance, and manual reordering', () => {
+    // NOW is Sunday Nov 22, 2026 15:00 -> Monday is day +1 (weekday 1), Tuesday day +2 (weekday 2), Wednesday day +3 (weekday 3).
+    const i1 = video({ inspirationalId: 'p1', baseClip: 'C:\\clips\\a.mp4' });
+    const i2 = video({ inspirationalId: 'p2', baseClip: 'C:\\clips\\a.mp4' });
+    const i3 = video({ inspirationalId: 'p3', baseClip: 'C:\\clips\\b.mp4' });
+    const s1 = video({ seriesId: 's', episode: 1 });
+    const ws: Workspace = {
+      ...workspace([i1, i2, i3, s1], ['tiktok']),
+      posting: {
+        autoSchedule: true,
+        times: ['09:00', '13:00', '18:00'],
+        days: [1, 3], // Monday and Wednesday only
+        slotKinds: ['inspirational', 'story', 'inspirational'],
+      },
+    };
+    const plan = planSchedule(ws, 'b', ['tiktok'], NOW);
+    // Monday 9:00 = i1 (clip a), Monday 13:00 = s1 (story), Monday 18:00 = i3 (clip b, skipping i2 to avoid clip a back-to-back!), Wednesday 9:00 = i2 (clip a).
+    expect(plan.map((item) => item.videoId)).toEqual([i1.id, s1.id, i3.id, i2.id]);
+    expect(plan.map((item) => item.at)).toEqual([at(1, 9), at(1, 13), at(1, 18), at(3, 9)]);
+
+    // Manual reordering puts i3 ahead of i1.
+    const reordered = reorderBrandQueue(workspace([i1, i2, i3], ['tiktok']), 'b', [i3.id, i2.id, i1.id]);
+    expect(waitingFor(reordered, 'b', 'tiktok').map((item) => item.id)).toEqual([i3.id, i2.id, i1.id]);
   });
 });

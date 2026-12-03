@@ -45,7 +45,7 @@ describe('brands page', () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Open Soft Wings' }));
     expect(screen.getByRole('tab', { name: 'Videos' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Videos', 'Stories', 'Schedule', 'Results', expect.stringMatching(/^Socials/)]);
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Videos', 'Stories', 'Inspirationals', 'Schedule', 'Results', expect.stringMatching(/^Socials/)]);
     await user.click(screen.getByRole('tab', { name: /^Socials/ }));
     const socials = screen.getByRole('region', { name: 'Soft Wings socials' });
     expect(within(socials).getByRole('listitem', { name: 'Instagram social' })).toBeInTheDocument();

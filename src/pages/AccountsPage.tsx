@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ArrowLeft, Pencil, Search, Trash2, UserPlus, UsersRound, Wand2 } from 'lucide-react';
 import VideoLibrary from '../VideoLibrary';
 import SeriesPanel from '../SeriesPanel';
+import InspirationalsPanel from '../InspirationalsPanel';
 import BrandSchedule from '../BrandSchedule';
 import ResultsPage from './ResultsPage';
 import { useAyrshare } from '../useAyrshare';
@@ -106,7 +107,7 @@ export default function AccountsPage({ workspace, loaded, busy, onNewBrand, onSa
     const attentionCount = setupNeeded ? 1 : attention.length;
     const brandTabs: { id: BrandTab; label: string }[] = [
       { id: 'content', label: 'Videos' },
-      ...(onSave ? [{ id: 'series' as const, label: 'Stories' }] : []),
+      ...(onSave ? [{ id: 'series' as const, label: 'Stories' }, { id: 'inspirationals' as const, label: 'Inspirationals' }] : []),
       { id: 'schedule', label: 'Schedule' },
       { id: 'results', label: 'Results' },
       { id: 'accounts', label: attentionCount ? `Socials (${attentionCount})` : 'Socials' },
@@ -131,9 +132,10 @@ export default function AccountsPage({ workspace, loaded, busy, onNewBrand, onSa
       <div className="segmented account-tabs brand-tabs" role="tablist" aria-label={`${brand.name} sections`}>
         {brandTabs.map((item) => <button key={item.id} type="button" role="tab" aria-selected={brandTab === item.id} aria-pressed={brandTab === item.id} onClick={() => showBrandTab(item.id)}>{item.label}</button>)}
       </div>
-      {brandTab === 'schedule' ? <BrandSchedule workspace={workspace} brand={brand} onOpenBrand={(id, next) => setOpened({ id, tab: next ?? 'content' })}/>
+      {brandTab === 'schedule' ? <BrandSchedule workspace={workspace} brand={brand} loaded={loaded} busy={busy} onSave={onSave} onOpenBrand={(id, next) => setOpened({ id, tab: next ?? 'content' })}/>
       : brandTab === 'results' ? <ResultsPage workspace={workspace} brandId={brand.id} onOpenSettings={onNavigate ? () => onNavigate('settings', 'ayrshare') : undefined}/>
       : brandTab === 'series' && onSave ? <SeriesPanel workspace={workspace} brand={brand} loaded={loaded} busy={busy} onSave={onSave} onManageSources={onNavigate ? () => onNavigate('settings', 'grok') : undefined}/>
+      : brandTab === 'inspirationals' && onSave ? <InspirationalsPanel workspace={workspace} brand={brand} loaded={loaded} busy={busy} onSave={onSave} onManageSources={onNavigate ? () => onNavigate('settings', 'grok') : undefined} onOpenSchedule={() => showBrandTab('schedule')}/>
       : brandTab === 'content' ? (onSave ? <VideoLibrary workspace={workspace} loaded={loaded} busy={busy} onSave={onSave} brandId={brand.id}
         onManageSources={onNavigate ? () => onNavigate('settings', 'grok') : undefined} onShowAccounts={() => showBrandTab('accounts')}
         onOpenSettings={onNavigate ? () => onNavigate('settings', 'ayrshare') : undefined}/> : null) : <>
