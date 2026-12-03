@@ -82,7 +82,7 @@ export default function AyrshareSettings({ workspace, onGo }: Props) {
 
     {connected && <form onSubmit={saveX}>
       <h3>X (Twitter)</h3>
-      <p>X only takes posts made with your own X developer app, and X bills them (about 2¢ a post with a video, from credits you buy in the X Developer Console). In the X app, set read and write access and the callback URLs https://profile.ayrshare.com/social-accounts and https://app.ayrshare.com/social-accounts, then paste its API key and secret.</p>
+      <p>X only takes posts made with your own X developer app, and X bills them (about 2¢ a post with a video, from credits you buy in the X Developer Console). To save your credits, automatic 30-minute Results and Comments checks skip X — X is only read when you click Refresh. In the X app, set read and write access and the callback URLs https://profile.ayrshare.com/social-accounts and https://app.ayrshare.com/social-accounts, then paste its API key and secret.</p>
       <div className={`status-line ${status?.xKeys ? '' : 'off'}`}><span className="dot"/><span>{status?.xKeys ? 'X app keys saved.' : 'No X app keys yet, so X posts are skipped.'}</span>
         {status?.xKeys && <button type="button" className="ghost-button small-button" disabled={working} onClick={() => void run(ayrshare.removeXKeys)}>Remove</button>}</div>
       <div className="field-row">

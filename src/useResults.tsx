@@ -35,7 +35,8 @@ export type Results = {
   loading: boolean;
   error: string;
   readAt: number | null;
-  refresh: () => Promise<void>;
+  /** Reads analytics and comments from Ayrshare. Set includeX=false for background polls so X pay-per-use read credits are never spent automatically. */
+  refresh: (options?: { includeX?: boolean }) => Promise<void>;
   reply: (comment: Comment, text: string) => Promise<void>;
   skip: (comment: Comment) => void;
   draft: (comment: Comment) => Promise<string | null>;
@@ -67,7 +68,8 @@ export function ResultsProvider({ workspace, children }: { workspace: Workspace;
   const connected = Boolean(ayrshare.status?.connected && ayrshare.status.working !== false);
   const save = useCallback((change: (current: Saved) => Saved) => setSaved((current) => { const next = change(current); keep(next); return next; }), []);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (options?: { includeX?: boolean }) => {
+    const includeX = options?.includeX ?? true;
     if (!isTauri() || !connected || running.current) return;
     running.current = true; setLoading(true); setError('');
     const now = Date.now();
@@ -82,40 +84,51 @@ export function ResultsProvider({ workspace, children }: { workspace: Workspace;
         if (!linked?.hasProfile) continue;
         const own: Partial<Record<Platform, string>> = Object.fromEntries(linked.linked.map((item) => [item.platform, item.name]));
         const brandWs = { ...ws, videos: (ws.videos ?? []).filter((video) => video.brandId === brand.id) };
-        if (linked.linked.length) {
-          try { followers[brand.id] = readSocialAnalytics(await socialAnalytics(brand.id, linked.linked.map((item) => item.platform))); }
+        const analyticsPlatforms = linked.linked.map((item) => item.platform).filter((platform) => includeX || platform !== 'x');
+        if (analyticsPlatforms.length) {
+          try { followers[brand.id] = readSocialAnalytics(await socialAnalytics(brand.id, analyticsPlatforms)); }
           catch (reason) { problems.push(`${brand.name}: ${errorText(reason)}`); }
         }
         for (const post of recentPosts(brandWs, now - RESULTS_DAYS * DAY, RESULTS_POSTS)) {
+          if (!includeX && post.platform === 'x') continue;
           try { const numbers = readPostAnalytics(await postAnalytics(brand.id, post.id))[post.platform]; if (numbers) posts[post.id] = { ...numbers, at: now }; }
           catch { /* a post just gone up may have no results yet */ }
         }
         for (const post of recentPosts(brandWs, now - COMMENT_DAYS * DAY, COMMENT_POSTS)) {
+          if (!includeX && post.platform === 'x') continue;
           try { found.push(...readComments(await postComments(brand.id, post.id), { brandId: brand.id, videoId: post.video.id, postId: post.id }, own).filter((item) => item.platform === post.platform)); }
           catch { /* no comments, or the social does not share them */ }
         }
       }
       const today = new Date(now); today.setHours(0, 0, 0, 0);
       save((current) => {
-        const history = { ...current.history };
+        const mergedFollowers = { ...current.followers };
         for (const [brandId, counts] of Object.entries(followers)) {
+          mergedFollowers[brandId] = { ...(current.followers[brandId] ?? {}), ...counts };
+        }
+        const history = { ...current.history };
+        for (const [brandId, counts] of Object.entries(mergedFollowers)) {
+          if (!(brandId in followers)) continue;
           const total = Object.values(counts).reduce((sum, value) => sum + (value ?? 0), 0);
           history[brandId] = [...(history[brandId] ?? []).filter((item) => item.day !== today.getTime() && item.day > now - 90 * DAY), { day: today.getTime(), total }];
         }
-        return { ...current, posts: { ...current.posts, ...posts }, followers: { ...current.followers, ...followers }, history };
+        return { ...current, posts: { ...current.posts, ...posts }, followers: mergedFollowers, history };
       });
-      setComments(found.sort((a, b) => b.at - a.at));
+      setComments((current) => {
+        const keptX = includeX ? [] : current.filter((item) => item.platform === 'x');
+        return [...found, ...keptX].sort((a, b) => b.at - a.at);
+      });
       setReadAt(now);
       if (problems.length) setError(problems.join(' '));
     } finally { running.current = false; setLoading(false); }
   }, [connected, save]);
 
-  // Once the brands' linked socials are known, then every 30 minutes.
+  // Once the brands' linked socials are known, then every 30 minutes (skipping X to protect pay-per-use credits).
   const ready = Object.values(ayrshare.brands).some((brand) => brand.socials?.hasProfile);
   useEffect(() => {
     if (!connected || !ready) return;
-    void refresh();
-    const timer = window.setInterval(() => void refresh(), EVERY);
+    void refresh({ includeX: false });
+    const timer = window.setInterval(() => void refresh({ includeX: false }), EVERY);
     return () => window.clearInterval(timer);
   }, [connected, ready, refresh]);
 

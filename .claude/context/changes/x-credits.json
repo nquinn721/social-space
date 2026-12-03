@@ -1,0 +1,42 @@
+{
+  "branch": "x-credits",
+  "summary": "Skip X during automatic 30-minute Results and Comments polling so pay-per-use X API credits are only spent on posting and manual Refresh (0.43.1).",
+  "features": [
+    "comments",
+    "posting",
+    "results",
+    "updates"
+  ],
+  "spots": [
+    {
+      "path": "src/useResults.tsx",
+      "why": "Skip X in automatic mount and 30-minute analytics/comments polling while preserving cached X followers and comments across background polls"
+    },
+    {
+      "path": "src/useResults.test.tsx",
+      "why": "Verify background polling skips X, manual Refresh includes X, and cached X followers/comments survive later background polls"
+    },
+    {
+      "path": "src/AyrshareSettings.tsx",
+      "why": "Document under Settings -> Ayrshare -> X (Twitter) that automatic 30-minute polling skips X to save credits"
+    },
+    {
+      "path": "package.json",
+      "why": "Bump version to 0.43.1 via app-version"
+    },
+    {
+      "path": "hub-app.json",
+      "why": "Bump version to 0.43.1 via app-version"
+    },
+    {
+      "path": "src-tauri/tauri.conf.json",
+      "why": "Bump version to 0.43.1 via app-version"
+    },
+    {
+      "path": "src-tauri/Cargo.toml",
+      "why": "Bump version to 0.43.1 via app-version"
+    }
+  ],
+  "changes": [],
+  "kept": []
+}
