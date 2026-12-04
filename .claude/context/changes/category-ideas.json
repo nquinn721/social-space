@@ -1,0 +1,53 @@
+{
+  "branch": "category-ideas",
+  "summary": "Make AI video prompt suggestions tightly category-focused (including CamelCase splitting, continuity with existing videos, and moody quote-ready rules for Inspirational categories), auto-suggest the next video inside Make a video with Tab/one-click fill and New idea reroll, and auto-add finished clips from Inspirational categories to the Inspirationals base video pool (0.44.0).",
+  "features": [
+    "posting",
+    "updates",
+    "video-library"
+  ],
+  "spots": [
+    {
+      "path": "src/assistant/videoIdeas.ts",
+      "why": "Make category the primary focus with CamelCase splitting, existing-video continuity, inspirational moody quote-background rules, and cached single-scene next-video suggestion helpers"
+    },
+    {
+      "path": "src/VideoLibrary.tsx",
+      "why": "Auto-suggest the next category-tailored video when Make a video opens with GhostTextarea Tab accept, Use this prompt, and New idea reroll"
+    },
+    {
+      "path": "src/library.css",
+      "why": "Style the inline Next for <category> suggestion card inside Make a video"
+    },
+    {
+      "path": "src/useVideoGenerations.ts",
+      "why": "Automatically add finished AI clips generated in a brand's Inspirational category to its Inspirationals base video pool"
+    },
+    {
+      "path": "src/assistant/videoIdeas.test.ts",
+      "why": "Test CamelCase category labels, inspirational detection, existing-video continuity, and quote-background prompt instructions"
+    },
+    {
+      "path": "src/VideoLibrary.test.tsx",
+      "why": "Test Make a video auto-suggestion, New idea reroll, Use this prompt fill, and auto-adding finished Inspirational clips to baseClips"
+    },
+    {
+      "path": "package.json",
+      "why": "Bump version to 0.44.0 via app-version"
+    },
+    {
+      "path": "hub-app.json",
+      "why": "Bump version to 0.44.0 via app-version"
+    },
+    {
+      "path": "src-tauri/tauri.conf.json",
+      "why": "Bump version to 0.44.0 via app-version"
+    },
+    {
+      "path": "src-tauri/Cargo.toml",
+      "why": "Bump version to 0.44.0 via app-version"
+    }
+  ],
+  "changes": [],
+  "kept": []
+}

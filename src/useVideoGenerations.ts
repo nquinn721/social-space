@@ -51,7 +51,24 @@ export function useVideoGenerations(workspace: Workspace, onSave: Save) {
         const brand = current.brands.find((item) => item.id === video.brandId)?.name ?? 'Brand';
         const category = current.categories?.find((item) => item.id === video.categoryId)?.name ?? 'Category';
         const path = await saveGeneratedVideo(job.sourceId, job.taskId, brand, category, video.title);
-        await update(video.id, (item) => ({ ...item, mediaSource: path, prompt: job.prompt, generation: undefined }), `"${video.title}" is ready and saved to ${category}.`);
+        const now = latest.current;
+        const videos = now.videos ?? [];
+        if (videos.some((item) => item.id === video.id)) {
+          const updatedVideos = videos.map((item) => item.id === video.id ? { ...item, mediaSource: path, prompt: job.prompt, generation: undefined } : item);
+          // If this fresh AI clip was generated inside the brand's Inspirational category, add it straight to the base video pool too.
+          let updatedInspirationals = now.inspirationals;
+          if (!video.inspirationalId && !video.textEdit && now.inspirationals?.some((bank) => bank.brandId === video.brandId && bank.categoryId === video.categoryId && !bank.baseClips.includes(path))) {
+            updatedInspirationals = now.inspirationals.map((bank) =>
+              bank.brandId === video.brandId && bank.categoryId === video.categoryId && !bank.baseClips.includes(path)
+                ? { ...bank, baseClips: [...bank.baseClips, path] }
+                : bank,
+            );
+          }
+          await onSave(
+            { ...now, videos: updatedVideos, ...(updatedInspirationals !== now.inspirationals ? { inspirationals: updatedInspirationals } : {}) },
+            `"${video.title}" is ready and saved to ${category}.`,
+          );
+        }
       } else if (FAILED.test(task.status)) {
         await update(video.id, (item) => ({ ...item, generation: { ...job, status: 'failed', message: task.message ?? `${job.sourceName} could not make this video.` } }), `"${video.title}" could not be made.`);
       } else {

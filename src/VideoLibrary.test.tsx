@@ -8,7 +8,12 @@ import type { Account, Platform, Video, Workspace } from './model';
 import type { Ayrshare } from './useAyrshare';
 import * as sources from './videoSourcesService';
 import * as videoIdeas from './assistant/videoIdeas';
-vi.mock('./assistant/videoIdeas', async (original) => ({ ...(await original<typeof import('./assistant/videoIdeas')>()), suggestVideoIdeas: vi.fn() }));
+vi.mock('./assistant/videoIdeas', async (original) => ({
+  ...(await original<typeof import('./assistant/videoIdeas')>()),
+  suggestVideoIdeas: vi.fn(),
+  cachedNextVideoSuggestion: vi.fn(async () => { throw new Error('offline'); }),
+  refreshNextVideoSuggestion: vi.fn(async () => { throw new Error('offline'); }),
+}));
 
 vi.mock('./videoFileService', async (actual) => ({
   isLocalVideo: (await actual<typeof import('./videoFileService')>()).isLocalVideo,
@@ -252,6 +257,82 @@ describe('video library', () => {
     const second = setup({ ...base, videos: [bunny, making] });
     await act(async () => {});
     expect(second.onSave.mock.calls[0][0].videos!.find((video) => video.id === 'v2')!.generation).toMatchObject({ status: 'failed', message: 'Out of credits' });
+  });
+
+  it('auto-suggests a category-tailored next video on open, rerolls, and fills the form on click', async () => {
+    mocked.listVideoSources.mockResolvedValue({ active: 'k1', sources: [kling] });
+    vi.mocked(videoIdeas.cachedNextVideoSuggestion).mockResolvedValueOnce({
+      title: 'Twilight firefly bunny',
+      description: 'A peaceful bunny watches fireflies under a dark blue twilight sky.',
+      prompt: 'Vertical 9:16 bunny on a mossy hill at twilight with fireflies in the upper third.',
+      seconds: 10,
+    });
+    vi.mocked(videoIdeas.refreshNextVideoSuggestion).mockResolvedValueOnce({
+      title: 'Rainy window bunny',
+      description: 'Cozy bunny watching gentle rain from a warm lamp-lit windowsill.',
+      prompt: 'Vertical 9:16 bunny curled on a rainy cabin windowsill at dusk, dark sky above.',
+      seconds: 5,
+    });
+    const inspWorkspace: Workspace = {
+      ...base,
+      categories: [{ id: 'insp-cat', brandId: 'mia', name: 'InspirationalBunny' }],
+      videos: [{ ...bunny, categoryId: 'insp-cat' }],
+      inspirationals: [{
+        brandId: 'mia',
+        direction: 'Quiet growth',
+        categoryId: 'insp-cat',
+        baseClips: [],
+        audioTracks: [],
+        audioVolume: 0.35,
+        style: { position: 'top', size: 'medium', style: 'outline', animation: 'fade', font: 'sans', color: 'white', autoVary: true, twoBeat: true, showSafeZone: true },
+        phrases: [{ id: 'p1', hook: 'Slow down', text: 'Quiet progress still counts.', createdAt: 1 }],
+      }],
+    };
+    const { user } = setup(inspWorkspace);
+    await user.click(screen.getByRole('button', { name: /Make a video/ }));
+
+    expect(await screen.findByText('Twilight firefly bunny')).toBeInTheDocument();
+    expect(videoIdeas.cachedNextVideoSuggestion).toHaveBeenCalledWith(
+      expect.stringContaining('insp-cat'),
+      expect.objectContaining({ category: 'InspirationalBunny', inspirational: true, existingVideos: [expect.objectContaining({ title: 'Bunny hop' })] }),
+    );
+    await user.click(screen.getByRole('button', { name: /New idea/ }));
+    expect(await screen.findByText('Rainy window bunny')).toBeInTheDocument();
+    expect(videoIdeas.refreshNextVideoSuggestion).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ exclude: ['Twilight firefly bunny'] }),
+    );
+    await user.click(screen.getByRole('button', { name: /Use this prompt/ }));
+    expect(screen.getByLabelText('Describe the video')).toHaveValue('Vertical 9:16 bunny curled on a rainy cabin windowsill at dusk, dark sky above.');
+    expect(screen.getByLabelText('Length')).toHaveValue('5');
+  });
+
+  it('adds a finished AI clip in an Inspirational category to the brand base video pool', async () => {
+    const making: Video = { ...bunny, id: 'v-insp-raw', categoryId: 'insp-cat', title: 'Twilight bunny', mediaSource: '', posted: [], createdAt: 2, generation: { sourceId: 'k1', sourceName: 'Main Kling', provider: 'kling', taskId: 'task-9', prompt: 'twilight bunny', status: 'working' } };
+    mocked.getVideo.mockResolvedValue({ id: 'task-9', status: 'succeeded', message: null, videoUrl: 'https://cdn.example.com/twilight.mp4' });
+    mocked.saveGeneratedVideo.mockResolvedValue('C:\\Users\\me\\Videos\\SocialSpace\\Massage With Mia\\InspirationalBunny\\Twilight bunny.mp4');
+    const inspWorkspace: Workspace = {
+      ...base,
+      categories: [{ id: 'insp-cat', brandId: 'mia', name: 'InspirationalBunny' }],
+      videos: [making],
+      inspirationals: [{
+        brandId: 'mia',
+        direction: 'Quiet growth',
+        categoryId: 'insp-cat',
+        baseClips: ['C:\\clips\\old.mp4'],
+        audioTracks: [],
+        audioVolume: 0.35,
+        style: { position: 'top', size: 'medium', style: 'outline', animation: 'fade', font: 'sans', color: 'white', autoVary: true, twoBeat: true, showSafeZone: true },
+        phrases: [],
+      }],
+    };
+    const { onSave } = setup(inspWorkspace);
+    await act(async () => {});
+    const savedWs = onSave.mock.calls[0][0];
+    expect(savedWs.inspirationals?.[0].baseClips).toEqual([
+      'C:\\clips\\old.mp4',
+      'C:\\Users\\me\\Videos\\SocialSpace\\Massage With Mia\\InspirationalBunny\\Twilight bunny.mp4',
+    ]);
   });
 
   it('plays a saved video in the library and opens it in the player or its folder', async () => {

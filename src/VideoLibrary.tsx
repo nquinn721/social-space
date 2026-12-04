@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { AlertCircle, CalendarClock, ChevronDown, ExternalLink, Film, FolderOpen, Loader2, Pencil, Play, Plus, RotateCcw, RotateCw, Send, Sparkles, Trash2, Type, X } from 'lucide-react';
-import { getPlatform, PLATFORMS, type Platform, type PostDetails, type TextEdit, type Video, type VideoCategory, type Workspace } from './model';
+import { getPlatform, PLATFORMS, type BrandInspirationals, type Platform, type PostDetails, type TextEdit, type Video, type VideoCategory, type Workspace } from './model';
 import { BrandMark, errorText, PageHeader } from './ui';
 import { ASPECT_RATIOS, PROVIDERS } from './videoProviders';
 import { DESKTOP_ONLY, listVideoSources, type SourcesState } from './videoSourcesService';
@@ -19,6 +19,7 @@ import { useAyrshare } from './useAyrshare';
 import { openPostLink } from './ayrshareService';
 import VideoIdeasDialog from './VideoIdeasDialog';
 import VideoTextEditor from './VideoTextEditor';
+import { cachedNextVideoSuggestion, isInspirationalCategory, refreshNextVideoSuggestion, type NextVideoIdea } from './assistant/videoIdeas';
 import { useVideoIdeas } from './useVideoIdeas';
 import './library.css';
 import './series.css';
@@ -185,7 +186,7 @@ export default function VideoLibrary({ workspace, loaded, busy, onSave, onManage
               <button type="button" className="outline-button" aria-expanded={panel === 'add'} onClick={() => setPanel(panel === 'add' ? null : 'add')}><Plus size={15}/> Add a file</button>
             </div>
           </div>
-          {panel === 'make' && <MakeVideo key={category.id} brandName={brand.name} brandNotes={brandNotes} category={category} disabled={disabled} onMake={generations.make} onClose={() => setPanel(null)} onManageSources={onManageSources}/>}
+          {panel === 'make' && <MakeVideo key={category.id} brandName={brand.name} brandNotes={brandNotes} category={category} existingVideos={inCategory} brandInspirationals={workspace.inspirationals?.find((item) => item.brandId === brand.id)} disabled={disabled} onMake={generations.make} onClose={() => setPanel(null)} onManageSources={onManageSources}/>}
           {panel === 'add' && <AddVideo key={category.id} brandId={brand.id} category={category} disabled={disabled} onSave={(video) => save({ videos: [...videos, video] }, `Added "${video.title}" to ${category.name}.`)} onClose={() => setPanel(null)}/>}
           {socials.length === 0 && <p className="library-hint">No socials linked on Ayrshare for {brand.name} yet. {onShowAccounts ? <button type="button" className="text-button" onClick={onShowAccounts}>Link socials</button> : 'Link them on the Socials tab.'}</p>}
           {inCategory.length > 0 && <div className="segmented library-stages" role="group" aria-label="Stage">
@@ -573,8 +574,8 @@ function savedLength(): number | null {
 }
 function saveLength(value: number) { try { localStorage.setItem(LENGTH_KEY, String(value)); } catch { /* kept for this panel only */ } }
 
-type MakeProps = { brandName: string; brandNotes: string; category: VideoCategory; disabled: boolean; onMake: ReturnType<typeof useVideoGenerations>['make']; onClose: () => void; onManageSources?: () => void };
-function MakeVideo({ brandName, brandNotes, category, disabled, onMake, onClose, onManageSources }: MakeProps) {
+type MakeProps = { brandName: string; brandNotes: string; category: VideoCategory; existingVideos: Video[]; brandInspirationals?: BrandInspirationals; disabled: boolean; onMake: ReturnType<typeof useVideoGenerations>['make']; onClose: () => void; onManageSources?: () => void };
+function MakeVideo({ brandName, brandNotes, category, existingVideos, brandInspirationals, disabled, onMake, onClose, onManageSources }: MakeProps) {
   const [state, setState] = useState<SourcesState | null>(null);
   const [loadError, setLoadError] = useState('');
   const [sourceId, setSourceId] = useState('');
@@ -588,13 +589,71 @@ function MakeVideo({ brandName, brandNotes, category, disabled, onMake, onClose,
   const [error, setError] = useState('');
   const [multiScene, setMultiScene] = useState(false);
   const [ideaNotice, setIdeaNotice] = useState('');
+  const [nextIdea, setNextIdea] = useState<NextVideoIdea | null>(null);
+  const [nextLoading, setNextLoading] = useState(false);
+  const seenTitles = useRef<string[]>([]);
   useEffect(() => { listVideoSources().then(setState).catch((reason) => setLoadError(isTauri() ? errorText(reason, 'Could not load video sources.') : DESKTOP_ONLY)); }, []);
 
   const usable = state?.sources.filter((source) => source.status !== 'rejected') ?? [];
   const source = usable.find((item) => item.id === sourceId) ?? usable.find((item) => item.id === state?.active) ?? usable[0];
   const provider = source ? PROVIDERS[source.provider] : null;
-  const ideas = useVideoIdeas({ brand: brandName, notes: brandNotes, category: category.name, durations: provider?.durations ?? [] });
+  const inspirational = isInspirationalCategory(category.name, category.id, brandInspirationals?.categoryId);
+  const existingSummary = existingVideos.slice(0, 12).map((video) => ({ title: video.title, prompt: video.prompt }));
+  const sampleQuotes = inspirational
+    ? [...(brandInspirationals?.phrases ?? []).filter((item) => !item.videoId), ...(brandInspirationals?.phrases ?? []).filter((item) => Boolean(item.videoId))]
+      .slice(0, 5)
+      .map((item) => [item.hook, item.text].filter(Boolean).join(' — '))
+    : [];
+  const ideaRequest = {
+    brand: brandName,
+    notes: brandNotes,
+    category: category.name,
+    durations: provider?.durations ?? [],
+    existingVideos: existingSummary,
+    inspirational,
+    inspirationalDirection: brandInspirationals?.direction,
+    sampleQuotes,
+  };
+  const suggestionKey = `${brandName}:${category.id}:${provider?.id ?? ''}:${existingVideos.length}`;
+  const ideas = useVideoIdeas(ideaRequest);
   useEffect(() => { ideas.reset(); setMultiScene(false); setIdeaNotice(''); }, [source?.id]); // Reset choices when the supported clip lengths change.
+
+  // Automatically suggest the next category-tailored video as soon as the panel opens.
+  useEffect(() => {
+    if (!provider?.durations.length) return;
+    let live = true;
+    setNextLoading(true);
+    cachedNextVideoSuggestion(suggestionKey, ideaRequest)
+      .then((idea) => {
+        if (!live) return;
+        setNextIdea(idea);
+        if (!seenTitles.current.includes(idea.title)) seenTitles.current.push(idea.title);
+      })
+      .catch(() => { /* Grok offline or unconfigured: leave the prompt open for typing. */ })
+      .finally(() => { if (live) setNextLoading(false); });
+    return () => { live = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [suggestionKey]);
+
+  function acceptNextIdea(idea: NextVideoIdea) {
+    setPrompt(idea.prompt);
+    setTitle(idea.title);
+    if (provider?.durations.includes(idea.seconds)) setDuration(idea.seconds);
+    setMultiScene(false);
+    setIdeaNotice('');
+  }
+
+  async function rerollNextIdea() {
+    if (nextLoading || !provider?.durations.length) return;
+    setNextLoading(true);
+    try {
+      const idea = await refreshNextVideoSuggestion(suggestionKey, { ...ideaRequest, exclude: [...seenTitles.current] });
+      setNextIdea(idea);
+      if (!seenTitles.current.includes(idea.title)) seenTitles.current.push(idea.title);
+    } catch { /* keep the current suggestion if Grok could not be reached */ }
+    finally { setNextLoading(false); }
+  }
+
   const seconds = provider && duration !== null && provider.durations.includes(duration) ? duration : provider?.defaultDuration ?? 5;
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -619,8 +678,27 @@ function MakeVideo({ brandName, brandNotes, category, disabled, onMake, onClose,
     {onManageSources && <button type="button" className="primary-button" onClick={onManageSources}>Set up video sources</button>}
   </div>;
   return <form className={`card library-panel provider-${provider.id}`} onSubmit={(event) => void submit(event)} aria-label={`Make a video for ${category.name}`}>
+    {(nextLoading || nextIdea) && !prompt.trim() && <div className="next-video-card" aria-label={`Suggested next video for ${category.name}`}>
+      <div className="next-video-head">
+        <span className="next-video-badge"><Sparkles size={13}/> Next for {category.name}{inspirational ? ' · quote background' : ''}</span>
+        {nextIdea && <span className="next-video-length">{nextIdea.seconds}s</span>}
+        <button type="button" className="ghost-button small-button" disabled={nextLoading || sending} onClick={() => void rerollNextIdea()}>
+          <RotateCw size={13} className={nextLoading ? 'spin' : ''}/> {nextLoading ? 'Thinking…' : 'New idea'}
+        </button>
+      </div>
+      {nextLoading && !nextIdea ? <p className="next-video-loading">Suggesting the next {category.name} video…</p>
+        : nextIdea && <>
+          <strong className="next-video-title">{nextIdea.title}</strong>
+          <p className="next-video-desc">{nextIdea.description}</p>
+          <p className="next-video-prompt">{nextIdea.prompt}</p>
+          <div className="next-video-actions">
+            <button type="button" className="outline-button small-button" disabled={disabled || sending} onClick={() => acceptNextIdea(nextIdea)}><Sparkles size={13}/> Use this prompt</button>
+            <span className="next-video-hint">or press Tab in the box below</span>
+          </div>
+        </>}
+    </div>}
     <label htmlFor="make-prompt">Describe the video</label>
-    <textarea id="make-prompt" required autoFocus maxLength={2500} rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="What happens in the video? Describe the scene, style and mood."/>
+    <GhostTextarea id="make-prompt" required autoFocus maxLength={2500} rows={3} value={prompt} suggestion={nextIdea?.prompt} onAccept={() => { if (nextIdea) acceptNextIdea(nextIdea); }} onChange={(event) => setPrompt(event.target.value)} placeholder={`What happens in this ${category.name} video? Describe the scene, style and mood.`}/>
     <button type="button" className="outline-button small-button video-suggest-button" disabled={disabled || sending || ideas.loading !== null} onClick={ideas.start}><Sparkles size={14}/> {ideas.ideas.length ? 'View video ideas' : 'Suggest video prompts'}</button>
     {ideaNotice && <p className="library-hint" role="status">{ideaNotice}</p>}
     <div className="library-make-row">
@@ -633,7 +711,7 @@ function MakeVideo({ brandName, brandNotes, category, disabled, onMake, onClose,
       <div><label htmlFor="make-title">Title <span>optional</span></label><input id="make-title" maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="From the description"/></div>
       <div><label htmlFor="make-ratio">Shape</label><select id="make-ratio" value={aspectRatio} onChange={(event) => setAspectRatio(event.target.value)}>{ASPECT_RATIOS.map((ratio) => <option key={ratio.value} value={ratio.value}>{ratio.label}</option>)}</select></div>
     </div> : <button type="button" className="library-more" onClick={() => setShowOptions(true)}><ChevronDown size={14}/> Title and shape (portrait by default)</button>}
-    <p className="library-hint">Uses {provider.model}, billed by {provider.name}. It takes a few minutes and is saved into {category.name} when ready.</p>
+    <p className="library-hint">Uses {provider.model}, billed by {provider.name}. It takes a few minutes and is saved into {category.name} when ready.{inspirational ? ' Finished clips are also added to your Inspirationals base video pool.' : ''}</p>
     {error && <div className="error-message" role="alert">{error}</div>}
     <div className="library-panel-buttons"><button type="button" className="ghost-button" onClick={onClose}>Cancel</button><button className="primary-button" disabled={disabled || sending || !prompt.trim()}>{sending ? <Loader2 size={15} className="spin"/> : <Sparkles size={15}/>} Make video</button></div>
     {ideas.open && <VideoIdeasDialog ideas={ideas.ideas} loading={ideas.loading} error={ideas.error} onSelect={(idea, scene) => { setPrompt(scene.prompt); setTitle(idea.scenes.length > 1 ? `${idea.title}: Scene ${idea.scenes.indexOf(scene) + 1}` : idea.title); setDuration(scene.seconds); setMultiScene(idea.scenes.length > 1); setIdeaNotice(''); ideas.close(); }} onReroll={ideas.reroll} onRerollAll={ideas.rerollAll} onClose={ideas.close}/>}
