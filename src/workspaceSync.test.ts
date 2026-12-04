@@ -143,6 +143,20 @@ describe('sharedOf', () => {
     expect(merged.origin?.note).toBe('Updated by partner');
     expect(merged.origin?.videoPath).toBe('C:\\first.mp4');
   });
+
+  it('keeps each inspirational phrase local clip path on this PC across team sync', () => {
+    const local: Workspace = {
+      ...base,
+      inspirationals: [{
+        brandId: 'b1', direction: 'calm', baseClips: ['C:\\clips\\a.mp4'], audioTracks: [], audioVolume: 0.35,
+        style: { position: 'top', size: 'medium', style: 'outline', animation: 'fade', font: 'sans', color: 'white', autoVary: true, twoBeat: true, showSafeZone: true },
+        phrases: [{ id: 'p1', text: 'Breathe.', clip: 'C:\\clips\\a.mp4', createdAt: 1 }],
+      }],
+    };
+    const shared = sharedOf(local);
+    expect(shared.inspirationals[0].phrases[0].clip).toBeUndefined();
+    expect(withShared(local, shared).inspirationals?.[0].phrases[0].clip).toBe('C:\\clips\\a.mp4');
+  });
 });
 
 it('keeps the text editor\'s local source file on this PC only', () => {

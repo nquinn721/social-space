@@ -57,6 +57,8 @@ export type InspirationalPhrase = {
   caption?: string;
   hashtags?: string[];
   starred?: boolean;
+  /** Optional base video file path on this PC chosen specifically for this phrase. */
+  clip?: string;
   /** ID of the rendered library Video created from this phrase, once rendered & queued. */
   videoId?: string;
   createdAt: number;

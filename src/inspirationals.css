@@ -25,18 +25,39 @@
 .insp-tag { color: var(--text-3); }
 .insp-schedule-note { color: var(--text-2); }
 .insp-metrics { color: var(--text-2); font-weight: 600; }
+.insp-clip-pill { display: inline-flex; align-items: center; gap: 4px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text-2); }
+.insp-row-clip { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; max-width: 260px; color: var(--text-3); }
+.insp-row-clip select { flex: 1; min-width: 0; padding: 3px 6px; font-size: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-2); }
 .insp-phrase-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .insp-phrase-actions .starred { color: #f5b942; }
 .insp-empty { padding: 28px 16px; }
 .insp-studio { display: flex; flex-direction: column; gap: 12px; position: sticky; top: 14px; }
 .insp-preview-card, .insp-pool-card, .insp-style-card, .insp-submit-card { display: flex; flex-direction: column; gap: 10px; }
 .insp-preview-head, .insp-pool-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.insp-posted-title { display: inline-flex; align-items: center; gap: 8px; }
 .insp-pool-head strong { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; }
 .insp-stage { position: relative; aspect-ratio: 9 / 16; max-height: 360px; margin: 0 auto; width: 100%; max-width: 210px; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); background: #0c0c12; display: flex; align-items: center; justify-content: center; }
 .insp-hidden-video { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.insp-canvas { width: 100%; height: 100%; object-fit: cover; display: block; }
+.insp-canvas, .insp-rendered-video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .insp-stage-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 18px; color: var(--text-3); font-size: 12.5px; }
 .insp-preview-caption { margin: 0; font-size: 12px; text-align: center; }
+.insp-pair-box { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.insp-pair-label { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.insp-pair-row { display: flex; gap: 6px; align-items: center; }
+.insp-pair-row select { flex: 1; min-width: 0; font-size: 12.5px; padding: 6px 8px; }
+.insp-submit-primary { width: 100%; justify-content: center; }
+.insp-posted-info { display: flex; flex-direction: column; gap: 10px; padding-top: 6px; border-top: 1px solid var(--border); }
+.insp-posted-clip { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface-2); color: var(--accent-text); }
+.insp-posted-clip > div { display: flex; flex-direction: column; min-width: 0; }
+.insp-posted-clip small { font-size: 11px; color: var(--text-3); }
+.insp-posted-clip strong { font-size: 12.5px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.insp-posted-platforms { display: flex; flex-wrap: wrap; gap: 6px; }
+.insp-platform-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface-2); font-size: 12px; font-weight: 600; color: var(--text); }
+.insp-platform-chip small { font-weight: 400; color: var(--text-3); }
+.insp-platform-chip.state-posted small { color: var(--success); }
+.insp-platform-chip.state-failed small { color: var(--danger); }
+.insp-platform-chip.clickable:hover { border-color: var(--accent); background: var(--surface-hover); }
+.insp-posted-metrics { margin: 0; font-size: 12.5px; color: var(--text-2); font-weight: 600; }
 .insp-beats { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
 .insp-beat { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2); font-size: 12px; font-weight: 600; cursor: pointer; }
 .insp-beat small { font-weight: 400; color: var(--text-3); font-size: 11px; }

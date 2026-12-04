@@ -63,8 +63,8 @@ describe('InspirationalsPanel', () => {
 
     // Add a base clip pool and rotating music track.
     await user.click(screen.getByRole('button', { name: /Add videos/i }));
-    expect(await screen.findByText('snow1.mp4')).toBeInTheDocument();
-    expect(screen.getByText('snow2.mp4')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'snow1.mp4' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'snow2.mp4' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Add tracks/i }));
     expect(await screen.findByText('lofi1.mp3')).toBeInTheDocument();
 
@@ -102,7 +102,7 @@ describe('InspirationalsPanel', () => {
     };
     const user = userEvent.setup();
     render(<Harness initial={initial}/>);
-    expect(screen.getByText(/8\.5K views/)).toBeInTheDocument();
+    expect(screen.getAllByText(/8\.5K views/).length).toBeGreaterThan(0);
     // Already-rendered phrase offers Watch instead of a duplicate Queue button.
     await user.click(screen.getByRole('button', { name: /Watch/i }));
     expect(files.openVideoFile).toHaveBeenCalledWith('C:\\out\\v1.mp4');
@@ -125,5 +125,62 @@ describe('InspirationalsPanel', () => {
     await user.type(quoteBox, 'Gentle roots grow the deepest.');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Gentle roots grow the deepest.')).toBeInTheDocument();
+  });
+
+  it('lets you pick a video per inspirational, submit to queue with it, and click a posted quote to inspect its video', async () => {
+    const initial: Workspace = {
+      ...baseWorkspace(),
+      inspirationals: [{
+        brandId: 'b1',
+        direction: 'calm',
+        baseClips: ['C:\\clips\\snow.mp4', 'C:\\clips\\twilight.mp4'],
+        audioTracks: [],
+        audioVolume: 0.35,
+        style: { position: 'top', size: 'medium', style: 'outline', animation: 'fade', font: 'sans', color: 'white', autoVary: true, twoBeat: true, pacing: 'two-beat', showSafeZone: true },
+        phrases: [
+          { id: 'p-posted', hook: 'Day one', text: 'Quiet work still counts.', videoId: 'v-posted', createdAt: 1 },
+          { id: 'p-unused', hook: 'Pause', text: 'Small steps add up.', createdAt: 2 },
+        ],
+      }],
+      videos: [
+        {
+          id: 'v-base-1', brandId: 'b1', categoryId: 'c1', title: 'Snowy Bunny', mediaSource: 'C:\\clips\\snow.mp4', caption: '', posted: [], createdAt: 0,
+        },
+        {
+          id: 'v-base-2', brandId: 'b1', categoryId: 'c1', title: 'Twilight Fireflies', mediaSource: 'C:\\clips\\twilight.mp4', caption: '', posted: [], createdAt: 0,
+        },
+        {
+          id: 'v-posted', brandId: 'b1', categoryId: 'c1', title: 'Quiet work still counts.', mediaSource: 'C:\\out\\posted1.mp4', caption: '',
+          posted: ['instagram', 'youtube'], createdAt: 1, inspirationalId: 'p-posted', baseClip: 'C:\\clips\\snow.mp4',
+        },
+      ],
+    };
+
+    const user = userEvent.setup();
+    render(<Harness initial={initial}/>);
+
+    // Clicking/opening on the posted inspirational shows the actual posted video and which base clip it used.
+    const postedCard = await screen.findByLabelText('Posted video details');
+    expect(within(postedCard).getByText('Posted video')).toBeInTheDocument();
+    expect(within(postedCard).getByText('Snowy Bunny')).toBeInTheDocument();
+    expect(within(postedCard).getByText('Instagram')).toBeInTheDocument();
+    expect(within(postedCard).getByText('YouTube')).toBeInTheDocument();
+    const player = await within(postedCard).findByLabelText('Posted video for "Quiet work still counts."');
+    expect(player).toHaveAttribute('src', expect.stringContaining('posted1.mp4'));
+
+    // Click the unused inspirational, pick Twilight Fireflies specifically for it, and submit to queue.
+    await user.click(screen.getByText('Small steps add up.'));
+    const picker = await screen.findByLabelText('Video for this inspirational');
+    await user.selectOptions(picker, 'C:\\clips\\twilight.mp4');
+    await user.click(screen.getByRole('button', { name: /^Submit to queue$/i }));
+
+    expect(await screen.findByText(/Rendered and queued 1 inspirational video/i)).toBeInTheDocument();
+    expect(overlays.renderVideo).toHaveBeenCalledOnce();
+    expect(vi.mocked(overlays.renderVideo).mock.calls[0][0]).toContain('twilight.mp4');
+
+    // After queueing, the right panel shows the queued video and which clip it was paired with.
+    const queuedCard = await screen.findByLabelText('Posted video details');
+    expect(within(queuedCard).getByText('Queued video')).toBeInTheDocument();
+    expect(within(queuedCard).getByText('Twilight Fireflies')).toBeInTheDocument();
   });
 });

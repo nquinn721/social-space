@@ -36,7 +36,12 @@ export function sharedOf(workspace: Workspace): SharedWorkspace {
     businessName: workspace.businessName, brands: workspace.brands, accounts: workspace.accounts, channels: workspace.channels,
     categories: workspace.categories ?? [], series: workspace.series ?? [],
     // Phrase banks, direction and style sync across PCs; local video/audio file paths stay on each PC.
-    inspirationals: (workspace.inspirationals ?? []).map((item) => ({ ...item, baseClips: [], audioTracks: [] })),
+    inspirationals: (workspace.inspirationals ?? []).map((item) => ({
+      ...item,
+      baseClips: [],
+      audioTracks: [],
+      phrases: (item.phrases ?? []).map((phrase) => phrase.clip && isLocalVideo(phrase.clip) ? { ...phrase, clip: undefined } : phrase),
+    })),
     // Keep the origin story date, pinned video ID, and note synced while keeping local file paths on each PC.
     origin: sharedOrigin(workspace.origin),
     // A file on this PC means nothing on the other; a web link does.
@@ -171,10 +176,15 @@ export function withShared(local: Workspace, shared: SharedWorkspace): Workspace
   const localInsp = new Map((local.inspirationals ?? []).map((item) => [item.brandId, item]));
   const inspirationals = (shared.inspirationals ?? []).map((item) => {
     const own = localInsp.get(item.brandId);
+    const ownPhraseClips = new Map((own?.phrases ?? []).map((phrase) => [phrase.id, phrase.clip]));
     return {
       ...item,
       baseClips: item.baseClips?.length ? item.baseClips : (own?.baseClips ?? []),
       audioTracks: item.audioTracks?.length ? item.audioTracks : (own?.audioTracks ?? []),
+      phrases: (item.phrases ?? []).map((phrase) => {
+        const ownClip = ownPhraseClips.get(phrase.id);
+        return !phrase.clip && ownClip && isLocalVideo(ownClip) ? { ...phrase, clip: ownClip } : phrase;
+      }),
     };
   });
   for (const item of inspirationals) restoreBrand(item.brandId);

@@ -1,0 +1,55 @@
+{
+  "branch": "insp-picker",
+  "summary": "Let users choose a specific video per inspirational (on the phrase card and right inside Live Preview with a top Submit to queue button), and play the exact posted/scheduled/queued video plus show which source clip it used when clicking any rendered inspirational (0.45.0).",
+  "features": [
+    "inspirationals",
+    "navigation",
+    "origin",
+    "team-sync",
+    "updates"
+  ],
+  "spots": [
+    {
+      "path": "src/model.ts",
+      "why": "Add optional per-phrase clip path field on InspirationalPhrase"
+    },
+    {
+      "path": "src/workspaceSync.ts",
+      "why": "Strip and restore per-phrase local clip paths across team sync"
+    },
+    {
+      "path": "src/InspirationalsPanel.tsx",
+      "why": "Add per-phrase video selector (from pool and brand library), top Submit to queue button inside Live preview, and Posted/Scheduled/Queued video player showing the exact video and source clip used"
+    },
+    {
+      "path": "src/inspirationals.css",
+      "why": "Style per-phrase video dropdowns, clip badges, Submit to queue box, and Posted video details panel"
+    },
+    {
+      "path": "src/InspirationalsPanel.test.tsx",
+      "why": "Test picking a specific video per inspirational, submitting to queue with it, and inspecting posted/queued video details"
+    },
+    {
+      "path": "src/workspaceSync.test.ts",
+      "why": "Test keeping local per-phrase clip paths on the originating PC across team sync"
+    },
+    {
+      "path": "package.json",
+      "why": "Bump version to 0.45.0 via app-version"
+    },
+    {
+      "path": "hub-app.json",
+      "why": "Bump version to 0.45.0 via app-version"
+    },
+    {
+      "path": "src-tauri/tauri.conf.json",
+      "why": "Bump version to 0.45.0 via app-version"
+    },
+    {
+      "path": "src-tauri/Cargo.toml",
+      "why": "Bump version to 0.45.0 via app-version"
+    }
+  ],
+  "changes": [],
+  "kept": []
+}
